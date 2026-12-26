@@ -11,7 +11,7 @@ use windows::{
     core::{BOOL, Result},
 };
 
-/// Whether the user interrupted pangolin. It is never reset, because pangolin must then end.
+/// Whether the user interrupted the current command.
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 /// Longer than the time Windows gives a program to close.
 const GRACE: Duration = Duration::from_secs(30);
@@ -20,8 +20,9 @@ const GRACE: Duration = Duration::from_secs(30);
 pub struct Interrupt;
 
 impl Interrupt {
-    /// Installs the handler.
+    /// Installs the handler and forgets interruptions of previous commands.
     pub fn new() -> Result<Self> {
+        INTERRUPTED.store(false, Ordering::Relaxed);
         unsafe { SetConsoleCtrlHandler(Some(Self::handle), true)? };
         Ok(Self)
     }

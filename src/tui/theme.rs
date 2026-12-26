@@ -10,6 +10,8 @@ pub struct Theme {
     pub muted: Style,
     /// Highlighted text, such as titles and keys.
     pub accent: Style,
+    /// Errors.
+    pub danger: Style,
     /// Borders of blocks.
     pub border: Style,
 }
@@ -22,6 +24,7 @@ impl Default for Theme {
             text: Style::new(),
             muted: Style::new().fg(Color::DarkGray),
             accent: Style::new().fg(bronze).add_modifier(Modifier::BOLD),
+            danger: Style::new().fg(Color::Red),
             border: Style::new().fg(bronze),
         }
     }

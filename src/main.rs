@@ -10,8 +10,8 @@ mod tui;
 use cli::Cli;
 use ratatui::{DefaultTerminal, restore, try_init};
 use runner::Runner;
-use sandbox::native;
-use std::{env::args_os, io::Result, process::exit};
+use sandbox::{Sandbox, native};
+use std::{env::args_os, io::Result, process::exit, rc::Rc};
 use tui::App;
 
 /// Exit code for errors of pangolin itself, as opposed to those of the command.
@@ -31,7 +31,7 @@ fn main() {
 /// Does what the user asked for and returns the exit code.
 fn start() -> Result<i32> {
     match Cli::parse(args_os().skip(1))? {
-        Cli::Tui => open_tui().map(|()| 0),
+        Cli::Tui => open_tui(native()?.into()).map(|()| 0),
         Cli::Password { name } => {
             Runner::new(native()?).change_password(name)?;
             println!("Password changed");
@@ -53,9 +53,9 @@ fn start() -> Result<i32> {
 }
 
 /// Sets up the terminal, runs the application and always restores the terminal on exit.
-fn open_tui() -> Result<()> {
+fn open_tui(sandbox: Rc<dyn Sandbox>) -> Result<()> {
     let mut terminal: DefaultTerminal = try_init()?;
-    let result: Result<()> = App::new().run(&mut terminal);
+    let result: Result<()> = App::new(sandbox).run(&mut terminal);
     restore();
     result
 }

@@ -1,5 +1,7 @@
 //! Landing screen of the application.
 
+use std::rc::Rc;
+
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent},
@@ -8,15 +10,28 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use super::{HelpScreen, Screen};
-use crate::tui::{
-    action::Action,
-    component::{Component, Hint},
-    theme::Theme,
+use super::{HelpScreen, LaunchScreen, Screen};
+use crate::{
+    sandbox::Sandbox,
+    tui::{
+        action::Action,
+        component::{Component, Hint},
+        theme::Theme,
+    },
 };
 
 /// First screen the user sees.
-pub struct HomeScreen;
+pub struct HomeScreen {
+    /// Sandbox for the commands of the user.
+    sandbox: Rc<dyn Sandbox>,
+}
+
+impl HomeScreen {
+    /// Creates the screen for the given sandbox.
+    pub fn new(sandbox: Rc<dyn Sandbox>) -> Self {
+        Self { sandbox }
+    }
+}
 
 impl Component for HomeScreen {
     /// Draws the name and tagline centered inside a bordered block.
@@ -47,6 +62,10 @@ impl Screen for HomeScreen {
     fn hints(&self) -> &[Hint] {
         &[
             Hint {
+                key: "enter",
+                label: "new sandbox",
+            },
+            Hint {
                 key: "?",
                 label: "help",
             },
@@ -57,9 +76,10 @@ impl Screen for HomeScreen {
         ]
     }
 
-    /// Opens the help screen or quits.
+    /// Opens the form or the help, or quits.
     fn on_key(&mut self, key: KeyEvent) -> Action {
         match key.code {
+            KeyCode::Enter => Action::Open(Box::new(LaunchScreen::new(Rc::clone(&self.sandbox)))),
             KeyCode::Char('?') => Action::Open(Box::new(HelpScreen)),
             KeyCode::Char('q') => Action::Quit,
             _ => Action::None,

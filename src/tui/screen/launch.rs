@@ -1,0 +1,210 @@
+//! Form to choose a command and its permissions.
+
+use std::{path::PathBuf, rc::Rc};
+
+use ratatui::{
+    Frame,
+    crossterm::event::{KeyCode, KeyEvent},
+    layout::{Constraint, Layout, Rect},
+    style::Style,
+    text::{Line, Span},
+    widgets::{Block, BorderType, Padding},
+};
+
+use super::{PasswordScreen, Screen, SessionScreen};
+use crate::{
+    sandbox::{Command, Policy, Sandbox},
+    tui::{
+        action::Action,
+        component::{Component, Hint, Input},
+        theme::Theme,
+    },
+};
+
+/// Position of the command among the fields.
+const COMMAND: usize = 0;
+/// Position of the workspace among the fields.
+const WORKSPACE: usize = 1;
+/// Position of the read-only folders among the fields.
+const READ: usize = 2;
+/// Position of the profile among the fields.
+const PROFILE: usize = 3;
+/// Position of the network, which goes after the fields.
+const NETWORK: usize = 4;
+/// Explanation of each position.
+const HELP: [&str; 5] = [
+    "Program and arguments. Use quotes for spaces.",
+    "Folder that the program can read and modify. Empty to share nothing.",
+    "Folders that the program can only read, separated by ';'.",
+    "Name of an encrypted home that is kept between runs. Empty for a temporary one.",
+    "Press space to allow or deny internet connections.",
+];
+
+/// Form with the options of a new sandbox.
+pub struct LaunchScreen {
+    /// Sandbox where the command will run.
+    sandbox: Rc<dyn Sandbox>,
+    /// Text fields.
+    fields: [Input; NETWORK],
+    /// Whether the network is allowed.
+    network: bool,
+    /// Position that receives the keyboard.
+    focus: usize,
+    /// Problem with the last attempt.
+    error: Option<String>,
+}
+
+impl LaunchScreen {
+    /// Creates an empty form.
+    pub fn new(sandbox: Rc<dyn Sandbox>) -> Self {
+        let mut screen: Self = Self {
+            sandbox,
+            fields: [
+                Input::new("Command"),
+                Input::new("Workspace"),
+                Input::new("Read-only folders"),
+                Input::new("Profile"),
+            ],
+            network: false,
+            focus: COMMAND,
+            error: None,
+        };
+        screen.advance(0);
+        screen
+    }
+
+    /// Moves the keyboard to another position, going around the ends.
+    fn advance(&mut self, steps: usize) {
+        self.focus = (self.focus + steps) % HELP.len();
+        for (index, field) in self.fields.iter_mut().enumerate() {
+            field.focus(index == self.focus);
+        }
+    }
+
+    /// Returns the content of a field without spaces or quotes around it.
+    fn text(&self, field: usize) -> &str {
+        self.fields[field].value().trim().trim_matches('"')
+    }
+
+    /// Checks the form and opens the next screen.
+    fn submit(&mut self) -> Action {
+        let line: &str = self.fields[COMMAND].value().trim();
+        let Some(command): Option<Command> = Command::parse(line) else {
+            self.error = Some("Write a command to run".to_owned());
+            return Action::None;
+        };
+        let policy: Policy = Policy {
+            network: self.network,
+            workspace: Some(self.text(WORKSPACE))
+                .filter(|path: &&str| !path.is_empty())
+                .map(PathBuf::from),
+            read: self.fields[READ]
+                .value()
+                .split(';')
+                .map(|path: &str| path.trim().trim_matches('"'))
+                .filter(|path: &&str| !path.is_empty())
+                .map(PathBuf::from)
+                .collect(),
+            ..Policy::default()
+        };
+        let profile: String = self.text(PROFILE).to_owned();
+        let session: SessionScreen =
+            SessionScreen::new(Rc::clone(&self.sandbox), command, policy, &profile);
+        if profile.is_empty() {
+            self.error = None;
+            return Action::Open(Box::new(session));
+        }
+        match self.sandbox.has_profile(&profile) {
+            Ok(exists) => {
+                self.error = None;
+                Action::Open(Box::new(PasswordScreen::new(profile, exists, session)))
+            }
+            Err(error) => {
+                self.error = Some(error.to_string());
+                Action::None
+            }
+        }
+    }
+}
+
+impl Component for LaunchScreen {
+    /// Draws the fields, the network switch and the help or the error.
+    fn draw(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
+        let block: Block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(theme.border)
+            .padding(Padding::uniform(1));
+        let [command, workspace, read, profile, network, _, message]: [Rect; 7] =
+            Layout::vertical([Constraint::Length(1); 7]).areas(block.inner(area));
+        frame.render_widget(block, area);
+        for (field, row) in self.fields.iter().zip([command, workspace, read, profile]) {
+            field.draw(frame, row, theme);
+        }
+
+        let (label, state): (Style, &str) = (
+            if self.focus == NETWORK {
+                theme.accent
+            } else {
+                theme.muted
+            },
+            if self.network {
+                "[x] allowed"
+            } else {
+                "[ ] denied"
+            },
+        );
+        let switch: Line = Line::from(vec![
+            Span::styled(format!("{:<18}", "Network"), label),
+            Span::styled(state, theme.text),
+        ]);
+        frame.render_widget(switch, network);
+        let text: Line = self.error.as_ref().map_or_else(
+            || Line::styled(HELP[self.focus], theme.muted),
+            |error: &String| Line::styled(error.as_str(), theme.danger),
+        );
+        frame.render_widget(text, message);
+    }
+}
+
+impl Screen for LaunchScreen {
+    /// Returns the screen title.
+    fn title(&self) -> &str {
+        "new sandbox"
+    }
+
+    /// Returns the keys handled by this screen.
+    fn hints(&self) -> &[Hint] {
+        &[
+            Hint {
+                key: "tab",
+                label: "next",
+            },
+            Hint {
+                key: "enter",
+                label: "run",
+            },
+            Hint {
+                key: "esc",
+                label: "back",
+            },
+        ]
+    }
+
+    /// Moves between positions, runs the command or edits the current field.
+    fn on_key(&mut self, key: KeyEvent) -> Action {
+        match key.code {
+            KeyCode::Esc => return Action::Back,
+            KeyCode::Enter => return self.submit(),
+            KeyCode::Tab | KeyCode::Down => self.advance(1),
+            KeyCode::BackTab | KeyCode::Up => self.advance(HELP.len() - 1),
+            KeyCode::Char(' ') if self.focus == NETWORK => self.network = !self.network,
+            _ => {
+                self.error = None;
+                if let Some(field) = self.fields.get_mut(self.focus) {
+                    field.on_key(key);
+                }
+            }
+        }
+        Action::None
+    }
+}

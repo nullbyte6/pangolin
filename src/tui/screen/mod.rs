@@ -2,11 +2,17 @@
 
 mod help;
 mod home;
+mod launch;
+mod password;
+mod session;
 
 pub use help::HelpScreen;
 pub use home::HomeScreen;
+pub use launch::LaunchScreen;
+pub use password::PasswordScreen;
+pub use session::SessionScreen;
 
-use ratatui::crossterm::event::KeyEvent;
+use ratatui::{crossterm::event::KeyEvent, layout::Rect};
 
 use super::{
     action::Action,
@@ -20,6 +26,14 @@ pub trait Screen: Component {
 
     /// Keys shown in the footer.
     fn hints(&self) -> &[Hint];
+
+    /// Returns whether the screen also wants the global keys. By default it does not.
+    fn captures(&self) -> bool {
+        false
+    }
+
+    /// Runs before every draw with the area that the screen will have. By default does nothing.
+    fn update(&mut self, _area: Rect) {}
 
     /// Handles a key press and returns what the application must do next.
     fn on_key(&mut self, key: KeyEvent) -> Action;

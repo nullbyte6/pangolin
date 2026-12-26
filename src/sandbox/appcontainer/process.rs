@@ -76,6 +76,11 @@ impl Process for AppContainerProcess {
         self.stdio.resize(size)
     }
 
+    /// Kills the whole job.
+    fn kill(&mut self) -> Result<()> {
+        Ok(self.job.terminate()?)
+    }
+
     /// Waits for the main process. When it ends, kills the rest of the job, closes the
     /// shared folders, encrypts the home and lets the output end. Every folder is tried
     /// even if one fails.

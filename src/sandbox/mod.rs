@@ -53,6 +53,9 @@ pub trait Process {
     /// Changes the size of the terminal of an interactive command.
     fn resize(&mut self, size: Size) -> Result<()>;
 
+    /// Kills the command. The next call to `poll` returns its exit code.
+    fn kill(&mut self) -> Result<()>;
+
     /// Waits up to the given time. Once the command ends, kills any process it left behind
     /// and returns its exit code.
     fn poll(&mut self, timeout: Duration) -> Result<Option<u32>>;

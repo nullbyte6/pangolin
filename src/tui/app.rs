@@ -1,12 +1,14 @@
 //! Application state and main loop.
 
-use std::io::Result;
+use std::{io::Result, rc::Rc, time::Duration};
 
 use ratatui::{
     DefaultTerminal, Frame,
-    crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, read},
+    crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, poll, read},
     layout::{Constraint, Layout, Rect},
 };
+
+use crate::sandbox::Sandbox;
 
 use super::{
     action::Action,
@@ -14,6 +16,9 @@ use super::{
     screen::{HomeScreen, Screen},
     theme::Theme,
 };
+
+/// Longest time between two draws, so that running programs look fluid.
+const INTERVAL: Duration = Duration::from_millis(30);
 
 /// Owns the open screens and dispatches events to the active one.
 pub struct App {
@@ -25,9 +30,9 @@ pub struct App {
 
 impl App {
     /// Creates the application with the home screen open.
-    pub fn new() -> Self {
+    pub fn new(sandbox: Rc<dyn Sandbox>) -> Self {
         Self {
-            screens: vec![Box::new(HomeScreen)],
+            screens: vec![Box::new(HomeScreen::new(sandbox))],
             theme: Theme::default(),
         }
     }
@@ -35,10 +40,33 @@ impl App {
     /// Draws and handles events until no screen is left open.
     pub fn run(&mut self, terminal: &mut DefaultTerminal) -> Result<()> {
         while !self.screens.is_empty() {
-            terminal.draw(|frame: &mut Frame| self.draw(frame))?;
-            self.on_event(read()?);
+            terminal.draw(|frame: &mut Frame| {
+                self.update(frame.area());
+                self.draw(frame);
+            })?;
+            if poll(INTERVAL)? {
+                self.on_event(read()?);
+            }
         }
         Ok(())
+    }
+
+    /// Divides the window into header, body and footer.
+    fn divide(area: Rect) -> [Rect; 3] {
+        Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Min(0),
+            Constraint::Length(1),
+        ])
+        .areas(area)
+    }
+
+    /// Lets the active screen follow what happens outside the keyboard.
+    fn update(&mut self, area: Rect) {
+        let [_, body, _]: [Rect; 3] = Self::divide(area);
+        if let Some(screen) = self.screens.last_mut() {
+            screen.update(body);
+        }
     }
 
     /// Draws the header, the active screen and the footer.
@@ -46,12 +74,7 @@ impl App {
         let Some(screen): Option<&Box<dyn Screen>> = self.screens.last() else {
             return;
         };
-        let [top, body, bottom]: [Rect; 3] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Min(0),
-            Constraint::Length(1),
-        ])
-        .areas(frame.area());
+        let [top, body, bottom]: [Rect; 3] = Self::divide(frame.area());
 
         Header::new(screen.title()).draw(frame, top, &self.theme);
         screen.draw(frame, body, &self.theme);
@@ -67,15 +90,17 @@ impl App {
         self.apply(action);
     }
 
-    /// Handles global keys and delegates the rest to the active screen.
+    /// Handles global keys, unless the active screen wants them, and delegates the rest.
     fn on_key(&mut self, key: KeyEvent) -> Action {
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        let Some(screen): Option<&mut Box<dyn Screen>> = self.screens.last_mut() else {
+            return Action::None;
+        };
+        let quit: bool =
+            key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL);
+        if quit && !screen.captures() {
             return Action::Quit;
         }
-        match self.screens.last_mut() {
-            Some(screen) => screen.on_key(key),
-            None => Action::None,
-        }
+        screen.on_key(key)
     }
 
     /// Applies an action to the stack of screens.
@@ -83,6 +108,10 @@ impl App {
         match action {
             Action::None => {}
             Action::Open(screen) => self.screens.push(screen),
+            Action::Replace(screen) => {
+                self.screens.pop();
+                self.screens.push(screen);
+            }
             Action::Back => {
                 self.screens.pop();
             }

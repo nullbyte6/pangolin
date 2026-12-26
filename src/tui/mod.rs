@@ -3,6 +3,7 @@
 mod action;
 mod app;
 mod component;
+mod keys;
 mod screen;
 mod theme;
 

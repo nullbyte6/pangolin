@@ -8,6 +8,8 @@ pub enum Action {
     None,
     /// Open a new screen on top of the current one.
     Open(Box<dyn Screen>),
+    /// Open a new screen in place of the current one.
+    Replace(Box<dyn Screen>),
     /// Close the current screen and return to the previous one.
     Back,
     /// Exit the application.

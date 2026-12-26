@@ -1,10 +1,14 @@
 //! Drawable pieces of the interface and the contract they share.
 
+mod emulator;
 mod footer;
 mod header;
+mod input;
 
+pub use emulator::Emulator;
 pub use footer::{Footer, Hint};
 pub use header::Header;
+pub use input::Input;
 
 use ratatui::{Frame, layout::Rect};
 
