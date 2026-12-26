@@ -5,6 +5,7 @@ mod app;
 mod component;
 mod keys;
 mod screen;
+mod shortcut;
 mod theme;
 
 pub use app::App;

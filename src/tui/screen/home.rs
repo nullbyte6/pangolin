@@ -10,12 +10,13 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use super::{HelpScreen, LaunchScreen, PasswdScreen, Screen};
+use super::{PaletteScreen, Screen};
 use crate::{
     sandbox::Sandbox,
     tui::{
         action::Action,
         component::{Component, Hint},
+        shortcut::{SHORTCUTS, Shortcut},
         theme::Theme,
     },
 };
@@ -66,6 +67,10 @@ impl Screen for HomeScreen {
                 label: "new sandbox",
             },
             Hint {
+                key: "k",
+                label: "commands",
+            },
+            Hint {
                 key: "p",
                 label: "change password",
             },
@@ -80,16 +85,16 @@ impl Screen for HomeScreen {
         ]
     }
 
-    /// Opens one of the forms or the help, or quits.
+    /// Opens the palette or starts the command of the key.
     fn on_key(&mut self, key: KeyEvent) -> Action {
-        match key.code {
-            KeyCode::Enter => Action::Open(Box::new(LaunchScreen::new(Rc::clone(&self.sandbox)))),
-            KeyCode::Char('p') => {
-                Action::Open(Box::new(PasswdScreen::new(Rc::clone(&self.sandbox))))
-            }
-            KeyCode::Char('?') => Action::Open(Box::new(HelpScreen)),
-            KeyCode::Char('q') => Action::Quit,
-            _ => Action::None,
+        if key.code == KeyCode::Char('k') {
+            return Action::Open(Box::new(PaletteScreen::new(Rc::clone(&self.sandbox))));
         }
+        SHORTCUTS
+            .iter()
+            .find(|shortcut: &&Shortcut| shortcut.code == key.code)
+            .map_or(Action::None, |shortcut: &Shortcut| {
+                (shortcut.run)(&self.sandbox)
+            })
     }
 }
