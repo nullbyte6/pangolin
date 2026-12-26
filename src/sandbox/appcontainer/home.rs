@@ -4,7 +4,7 @@ use std::{
     env::var_os,
     ffi::OsString,
     fs::{
-        File, TryLockError, canonicalize, create_dir, create_dir_all, exists, remove_dir_all,
+        File, TryLockError, canonicalize, create_dir, create_dir_all, exists, read, remove_dir_all,
         rename,
     },
     io::{Error, ErrorKind, Result},
@@ -13,10 +13,16 @@ use std::{
     time::Duration,
 };
 
-use super::vault::{is_link, load, save};
+use super::{
+    cipher::Secret,
+    vault::{is_link, load, save},
+};
+use crate::sandbox::Account;
 
 /// Folder with all the profiles, inside the home of the user.
 const FOLDER: &str = ".pangolin";
+/// Shortest password for a new profile.
+const MINIMUM: usize = 8;
 /// Longest profile name.
 const LIMIT: usize = 64;
 /// Attempts to move a folder that another program, such as an antivirus, is reading.
@@ -34,6 +40,8 @@ pub struct Home {
     vault: PathBuf,
     /// Name of the folder while it is incomplete: being restored or being deleted.
     partial: PathBuf,
+    /// Key derived from the password.
+    secret: Secret,
     /// Whether the decrypted content exists.
     open: bool,
     /// Prevents two commands from using the same profile, because one would lose its changes.
@@ -41,25 +49,44 @@ pub struct Home {
 }
 
 impl Home {
-    /// Opens a profile and creates it the first time.
-    pub fn new(name: &str) -> Result<Self> {
-        Self::validate(name)?;
-        let user: OsString =
-            var_os("USERPROFILE").ok_or_else(|| Error::other("USERPROFILE is not defined"))?;
-        let root: PathBuf = PathBuf::from(user).join(FOLDER);
+    /// Opens a profile with its password and creates it the first time.
+    ///
+    /// The password is also checked when an interrupted run left the folder readable, so
+    /// that a mistyped one never replaces the original.
+    pub fn new(account: &Account) -> Result<Self> {
+        let name: &str = &account.name;
+        let root: PathBuf = Self::root(name)?;
         create_dir_all(&root)?;
         let root: PathBuf = canonicalize(root)?;
+        let lock: File = Self::lock(&root.join(format!("{name}.lock")))?;
+        let vault: PathBuf = root.join(format!("{name}.vault"));
+        let secret: Secret = if exists(&vault)? {
+            Secret::open(&account.password, &read(&vault)?)?
+        } else if account.password.chars().count() < MINIMUM {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!("the password must have at least {MINIMUM} characters"),
+            ));
+        } else {
+            Secret::create(&account.password)?
+        };
 
         let mut home: Self = Self {
             folder: root.join(name),
-            vault: root.join(format!("{name}.vault")),
+            vault,
             partial: root.join(format!("{name}.tmp")),
+            secret,
             open: false,
-            _lock: Self::lock(&root.join(format!("{name}.lock")))?,
+            _lock: lock,
         };
         home.restore()?;
         home.open = true;
         Ok(home)
+    }
+
+    /// Returns whether a profile already has a password.
+    pub fn exists(name: &str) -> Result<bool> {
+        exists(Self::root(name)?.join(format!("{name}.vault")))
     }
 
     /// Returns the decrypted folder.
@@ -78,10 +105,18 @@ impl Home {
             create_dir(&self.folder)?;
         }
         self.check()?;
-        save(&self.folder, &self.vault)?;
+        save(&self.folder, &self.vault, &self.secret)?;
         self.discard()?;
         self.open = false;
         Ok(())
+    }
+
+    /// Checks a name and returns the folder with all the profiles.
+    fn root(name: &str) -> Result<PathBuf> {
+        Self::validate(name)?;
+        let user: OsString =
+            var_os("USERPROFILE").ok_or_else(|| Error::other("USERPROFILE is not defined"))?;
+        Ok(PathBuf::from(user).join(FOLDER))
     }
 
     /// Accepts only names that cannot lead to another folder.
@@ -125,7 +160,7 @@ impl Home {
         }
         create_dir(&self.partial)?;
         if exists(&self.vault)? {
-            load(&self.vault, &self.partial)?;
+            load(&self.vault, &self.partial, &self.secret)?;
         }
         Self::rename(&self.partial, &self.folder)
     }

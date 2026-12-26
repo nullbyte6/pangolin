@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use super::Account;
+
 /// What a command may use. The default grants as little as possible.
 pub struct Policy {
     /// Whether outgoing internet connections are allowed.
@@ -10,8 +12,8 @@ pub struct Policy {
     pub workspace: Option<PathBuf>,
     /// Folders of the user that the command can read and run programs from, but not modify.
     pub read: Vec<PathBuf>,
-    /// Name of the persistent home, or `None` to use one that is deleted at the end.
-    pub profile: Option<String>,
+    /// Persistent home and its password, or `None` to use one that is deleted at the end.
+    pub profile: Option<Account>,
     /// Maximum memory in bytes for the command and all its children.
     pub memory: usize,
     /// Maximum number of processes alive at once.

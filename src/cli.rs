@@ -21,7 +21,9 @@ pub enum Cli {
         /// Command to run.
         command: Command,
         /// Permissions of the command.
-        policy: Policy,
+        policy: Box<Policy>,
+        /// Name of the persistent profile, whose password has to be asked.
+        profile: Option<String>,
     },
 }
 
@@ -37,6 +39,7 @@ impl Cli {
         }
 
         let mut policy: Policy = Policy::default();
+        let mut profile: Option<String> = None;
         while let Some(option) =
             args.next_if(|arg: &OsString| arg.to_string_lossy().starts_with('-'))
         {
@@ -52,7 +55,7 @@ impl Cli {
                 }
                 Some("--profile") => {
                     let name: OsString = args.next().ok_or_else(Self::usage)?;
-                    policy.profile = Some(name.to_string_lossy().into_owned());
+                    profile = Some(name.to_string_lossy().into_owned());
                 }
                 Some("--") => break,
                 _ => return Err(Self::usage()),
@@ -64,7 +67,8 @@ impl Cli {
                 program,
                 args: args.collect(),
             },
-            policy,
+            policy: Box::new(policy),
+            profile,
         })
     }
 

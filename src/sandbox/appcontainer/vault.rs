@@ -10,11 +10,11 @@ use std::{
 use tar::{Archive, Builder};
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
-use super::cipher::{decrypt, encrypt};
+use super::cipher::Secret;
 
 /// Stores a folder in an encrypted file, replacing it only when the new one is complete.
-pub fn save(folder: &Path, file: &Path) -> Result<()> {
-    let data: Vec<u8> = encrypt(&pack(folder)?)?;
+pub fn save(folder: &Path, file: &Path, secret: &Secret) -> Result<()> {
+    let data: Vec<u8> = secret.encrypt(&pack(folder)?)?;
     let partial: PathBuf = file.with_added_extension("tmp");
     let mut output: File = File::create(&partial)?;
     output.write_all(&data)?;
@@ -24,8 +24,8 @@ pub fn save(folder: &Path, file: &Path) -> Result<()> {
 }
 
 /// Restores the content of an encrypted file into an empty folder.
-pub fn load(file: &Path, folder: &Path) -> Result<()> {
-    let data: Vec<u8> = decrypt(&read(file)?)?;
+pub fn load(file: &Path, folder: &Path, secret: &Secret) -> Result<()> {
+    let data: Vec<u8> = secret.decrypt(&read(file)?)?;
     Archive::new(data.as_slice()).unpack(folder)
 }
 

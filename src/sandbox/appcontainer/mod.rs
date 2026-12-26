@@ -70,6 +70,11 @@ impl AppContainerSandbox {
 }
 
 impl Sandbox for AppContainerSandbox {
+    /// Looks for the encrypted file of the profile.
+    fn has_profile(&self, name: &str) -> Result<bool> {
+        Home::exists(name)
+    }
+
     /// Creates the process already inside the container and the job, so it never runs unprotected.
     ///
     /// It starts in the workspace, or in its home without one. The home is the folder of the
@@ -89,11 +94,7 @@ impl Sandbox for AppContainerSandbox {
             .as_ref()
             .map(|path: &PathBuf| Grant::new(path, Access::Modify, profile.sid()))
             .transpose()?;
-        let persistent: Option<Home> = policy
-            .profile
-            .as_ref()
-            .map(|name: &String| Home::new(name))
-            .transpose()?;
+        let persistent: Option<Home> = policy.profile.as_ref().map(Home::new).transpose()?;
         let shared: Option<Grant> = persistent
             .as_ref()
             .map(|home: &Home| Grant::new(home.path(), Access::Modify, profile.sid()))

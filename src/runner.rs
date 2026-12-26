@@ -1,14 +1,17 @@
 //! Runs a sandboxed command and connects it with the user.
 
 use std::{
-    io::{BufRead, BufReader, IsTerminal, PipeReader, Read, Result, Write, copy, stdout},
+    io::{
+        BufRead, BufReader, Error, ErrorKind, IsTerminal, PipeReader, Read, Result, Write, copy,
+        stdout,
+    },
     thread::{JoinHandle, spawn},
     time::Duration,
 };
 
 use crate::{
-    sandbox::{Command, Policy, Process, Sandbox, Size},
-    terminal::{Filter, Terminal, native},
+    sandbox::{Account, Command, Password, Policy, Process, Sandbox, Size},
+    terminal::{Filter, Terminal, ask, native},
 };
 
 /// Time between checks for changes in the size of the terminal.
@@ -26,6 +29,23 @@ impl Runner {
     /// Creates a runner on top of the given sandbox.
     pub fn new(sandbox: Box<dyn Sandbox>) -> Self {
         Self { sandbox }
+    }
+
+    /// Asks for the password of a profile, twice if it is new.
+    pub fn log_in(&self, name: String) -> Result<Account> {
+        let password: Password = if self.sandbox.has_profile(&name)? {
+            ask(&format!("Password for '{name}'"))?
+        } else {
+            let password: Password = ask(&format!("New password for '{name}'"))?;
+            if ask("Repeat it")? != password {
+                return Err(Error::new(
+                    ErrorKind::InvalidInput,
+                    "the passwords do not match",
+                ));
+            }
+            password
+        };
+        Ok(Account { name, password })
     }
 
     /// Runs a command until it ends and returns its exit code.

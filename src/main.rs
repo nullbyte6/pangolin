@@ -32,8 +32,16 @@ fn main() {
 fn start() -> Result<i32> {
     match Cli::parse(args_os().skip(1))? {
         Cli::Tui => open_tui().map(|()| 0),
-        Cli::Run { command, policy } => {
-            let code: u32 = Runner::new(native()?).run(&command, &policy)?;
+        Cli::Run {
+            command,
+            mut policy,
+            profile,
+        } => {
+            let runner: Runner = Runner::new(native()?);
+            policy.profile = profile
+                .map(|name: String| runner.log_in(name))
+                .transpose()?;
+            let code: u32 = runner.run(&command, &policy)?;
             Ok(code as i32)
         }
     }

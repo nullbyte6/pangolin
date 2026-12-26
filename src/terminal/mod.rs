@@ -3,8 +3,10 @@
 #[cfg(windows)]
 mod console;
 mod filter;
+mod prompt;
 
 pub use filter::Filter;
+pub use prompt::ask;
 
 use std::io::{Read, Result};
 

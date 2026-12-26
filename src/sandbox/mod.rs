@@ -1,11 +1,13 @@
 //! Isolated execution of untrusted commands, independent of the operating system.
 
+mod account;
 #[cfg(windows)]
 mod appcontainer;
 mod command;
 mod policy;
 mod size;
 
+pub use account::{Account, Password};
 pub use command::Command;
 pub use policy::Policy;
 pub use size::Size;
@@ -21,6 +23,9 @@ use std::{
 
 /// A mechanism able to run commands in isolation.
 pub trait Sandbox {
+    /// Returns whether a persistent profile exists, or fails if its name is not valid.
+    fn has_profile(&self, name: &str) -> Result<bool>;
+
     /// Starts a command under the given policy, or fails without running it.
     ///
     /// With a terminal size the command gets a private terminal and can be interactive.
