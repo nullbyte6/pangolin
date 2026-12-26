@@ -17,3 +17,4 @@
 - Update profiles to encrypted files in the .pangolin folder
 - Add password to profiles
 - Add passwd command to change the password of a profile
+- Add sandbox launcher and embedded sessions to the tui
