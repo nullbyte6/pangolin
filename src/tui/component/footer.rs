@@ -33,12 +33,16 @@ impl<'a> Footer<'a> {
 impl Component for Footer<'_> {
     /// Draws every hint on a single line.
     fn draw(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
-        let spans = self.hints.iter().flat_map(|hint| {
-            [
-                Span::styled(format!(" {} ", hint.key), theme.accent),
-                Span::styled(format!("{} ", hint.label), theme.muted),
-            ]
-        });
-        frame.render_widget(Line::from_iter(spans), area);
+        let spans: Vec<Span> = self
+            .hints
+            .iter()
+            .flat_map(|hint: &Hint| {
+                [
+                    Span::styled(format!(" {} ", hint.key), theme.accent),
+                    Span::styled(format!("{} ", hint.label), theme.muted),
+                ]
+            })
+            .collect();
+        frame.render_widget(Line::from(spans), area);
     }
 }

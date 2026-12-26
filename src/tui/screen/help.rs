@@ -20,12 +20,12 @@ pub struct HelpScreen;
 impl Component for HelpScreen {
     /// Draws the help text inside a bordered block.
     fn draw(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
-        let block = Block::bordered()
+        let block: Block = Block::bordered()
             .border_type(BorderType::Rounded)
             .border_style(theme.border);
-        let text = "Run untrusted commands and AI agents in a lightweight sandbox.\n\n\
+        let text: &str = "Run untrusted commands and AI agents in a lightweight sandbox.\n\n\
                     Press Ctrl+C on any screen to quit.";
-        let body = Paragraph::new(text)
+        let body: Paragraph = Paragraph::new(text)
             .style(theme.text)
             .wrap(Wrap { trim: true })
             .block(block);

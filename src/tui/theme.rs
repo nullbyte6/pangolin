@@ -17,7 +17,7 @@ pub struct Theme {
 impl Default for Theme {
     /// Builds the default earthy palette.
     fn default() -> Self {
-        let bronze = Color::Rgb(205, 145, 85);
+        let bronze: Color = Color::Rgb(205, 145, 85);
         Self {
             text: Style::new(),
             muted: Style::new().fg(Color::DarkGray),

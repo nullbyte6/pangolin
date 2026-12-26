@@ -25,7 +25,7 @@ impl<'a> Header<'a> {
 impl Component for Header<'_> {
     /// Draws the application name followed by the screen title.
     fn draw(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
-        let line = Line::from(vec![
+        let line: Line = Line::from(vec![
             Span::styled(" pangolin", theme.accent),
             Span::styled(" / ", theme.muted),
             Span::styled(self.title, theme.text),

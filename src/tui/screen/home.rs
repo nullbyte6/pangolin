@@ -21,14 +21,14 @@ pub struct HomeScreen;
 impl Component for HomeScreen {
     /// Draws the name and tagline centered inside a bordered block.
     fn draw(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
-        let block = Block::bordered()
+        let block: Block = Block::bordered()
             .border_type(BorderType::Rounded)
             .border_style(theme.border);
-        let text = vec![
+        let text: Vec<Line> = vec![
             Line::styled("pangolin", theme.accent),
             Line::styled("Curl up before you run", theme.muted),
         ];
-        let body = block
+        let body: Rect = block
             .inner(area)
             .centered_vertically(Constraint::Length(text.len() as u16));
 

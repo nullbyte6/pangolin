@@ -3,13 +3,14 @@
 //! Curl up before you run
 
 mod tui;
-use std::io;
+use ratatui::{DefaultTerminal, restore, try_init};
+use std::io::Result;
 use tui::App;
 
 /// Sets up the terminal, runs the application and always restores the terminal on exit.
-fn main() -> io::Result<()> {
-    let mut terminal = ratatui::try_init()?;
-    let result = App::new().run(&mut terminal);
-    ratatui::restore();
+fn main() -> Result<()> {
+    let mut terminal: DefaultTerminal = try_init()?;
+    let result: Result<()> = App::new().run(&mut terminal);
+    restore();
     result
 }
