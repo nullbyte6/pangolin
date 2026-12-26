@@ -2,13 +2,44 @@
 //!
 //! Curl up before you run
 
+mod cli;
+mod runner;
+mod sandbox;
 mod tui;
+use cli::Cli;
 use ratatui::{DefaultTerminal, restore, try_init};
-use std::io::Result;
+use runner::Runner;
+use sandbox::native;
+use std::{env::args_os, io::Result, process::exit};
 use tui::App;
 
+/// Exit code for errors of pangolin itself, as opposed to those of the command.
+const FAILURE: i32 = 125;
+
+/// Runs what the user asked for and exits with the resulting code.
+fn main() {
+    match start() {
+        Ok(code) => exit(code),
+        Err(error) => {
+            eprintln!("pangolin: {error}");
+            exit(FAILURE);
+        }
+    }
+}
+
+/// Opens the interface or runs a command, and returns the exit code.
+fn start() -> Result<i32> {
+    match Cli::parse(args_os().skip(1))? {
+        Cli::Tui => open_tui().map(|()| 0),
+        Cli::Run { command, policy } => {
+            let code: u32 = Runner::new(native()?).run(&command, &policy)?;
+            Ok(code as i32)
+        }
+    }
+}
+
 /// Sets up the terminal, runs the application and always restores the terminal on exit.
-fn main() -> Result<()> {
+fn open_tui() -> Result<()> {
     let mut terminal: DefaultTerminal = try_init()?;
     let result: Result<()> = App::new().run(&mut terminal);
     restore();
