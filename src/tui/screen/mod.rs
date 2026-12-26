@@ -6,6 +6,7 @@ mod launch;
 mod palette;
 mod passwd;
 mod password;
+mod review;
 mod session;
 
 pub use help::HelpScreen;
@@ -14,6 +15,7 @@ pub use launch::LaunchScreen;
 pub use palette::PaletteScreen;
 pub use passwd::PasswdScreen;
 pub use password::PasswordScreen;
+pub use review::ReviewScreen;
 pub use session::SessionScreen;
 
 use ratatui::{crossterm::event::KeyEvent, layout::Rect};

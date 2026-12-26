@@ -26,6 +26,8 @@ impl Component for HelpScreen {
         let text: &str = "Run untrusted commands and AI agents in a lightweight sandbox.\n\n\
                     By default a program cannot see your files, your secrets or the network. \
                     You choose what to share before it starts, and everything is withdrawn when it ends.\n\n\
+                    A pangolin.toml file in the current folder fills the form with its permissions, \
+                    once you approve them.\n\n\
                     While a program runs it receives every key. Press Ctrl+Q to kill it.\n\n\
                     Press Ctrl+C on any other screen to quit.";
         let body: Paragraph = Paragraph::new(text)

@@ -17,9 +17,7 @@ pub const SHORTCUTS: [Shortcut; 4] = [
         key: "enter",
         name: "New sandbox",
         description: "Run a program with the permissions you choose",
-        run: |sandbox: &Rc<dyn Sandbox>| {
-            Action::Open(Box::new(LaunchScreen::new(Rc::clone(sandbox))))
-        },
+        run: |sandbox: &Rc<dyn Sandbox>| Action::Open(LaunchScreen::open(Rc::clone(sandbox))),
     },
     Shortcut {
         code: KeyCode::Char('p'),

@@ -55,6 +55,13 @@ impl Input {
         &self.value
     }
 
+    /// Replaces the content and puts the cursor at the end.
+    pub fn set(&mut self, value: &str) {
+        self.value.clear();
+        self.value.push_str(value);
+        self.cursor = value.chars().count();
+    }
+
     /// Gives or takes the keyboard.
     pub fn focus(&mut self, focused: bool) {
         self.focused = focused;

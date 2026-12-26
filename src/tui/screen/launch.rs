@@ -1,6 +1,6 @@
 //! Form to choose a command and its permissions.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{io::Result, path::PathBuf, rc::Rc};
 
 use ratatui::{
     Frame,
@@ -11,8 +11,9 @@ use ratatui::{
     widgets::{Block, BorderType, Padding},
 };
 
-use super::{PasswordScreen, Screen, SessionScreen};
+use super::{PasswordScreen, ReviewScreen, Screen, SessionScreen};
 use crate::{
+    project::{FILE, Project},
     sandbox::{Command, Policy, Sandbox},
     tui::{
         action::Action,
@@ -50,11 +51,56 @@ pub struct LaunchScreen {
     network: bool,
     /// Position that receives the keyboard.
     focus: usize,
+    /// Whether the form started with the permissions of the project.
+    configured: bool,
     /// Problem with the last attempt.
     error: Option<String>,
 }
 
 impl LaunchScreen {
+    /// Returns the form with the permissions of the project, or the question to approve them.
+    ///
+    /// If they cannot be read, the form is empty and shows the problem.
+    pub fn open(sandbox: Rc<dyn Sandbox>) -> Box<dyn Screen> {
+        match Self::load() {
+            Ok(None) => Box::new(Self::new(sandbox)),
+            Ok(Some((project, true))) => Box::new(Self::configured(sandbox, &project)),
+            Ok(Some((project, false))) => Box::new(ReviewScreen::new(sandbox, project)),
+            Err(error) => {
+                let mut screen: Self = Self::new(sandbox);
+                screen.error = Some(error.to_string());
+                Box::new(screen)
+            }
+        }
+    }
+
+    /// Reads the configuration of the project and whether it is approved.
+    fn load() -> Result<Option<(Project, bool)>> {
+        let Some(project): Option<Project> = Project::find()? else {
+            return Ok(None);
+        };
+        let approved: bool = project.is_approved()?;
+        Ok(Some((project, approved)))
+    }
+
+    /// Creates a form with the permissions of an approved project.
+    pub fn configured(sandbox: Rc<dyn Sandbox>, project: &Project) -> Self {
+        let mut screen: Self = Self::new(sandbox);
+        let read: Vec<String> = project
+            .read
+            .iter()
+            .map(|path: &PathBuf| path.display().to_string())
+            .collect();
+        if let Some(workspace) = &project.workspace {
+            screen.fields[WORKSPACE].set(&workspace.display().to_string());
+        }
+        screen.fields[READ].set(&read.join("; "));
+        screen.fields[PROFILE].set(project.profile.as_deref().unwrap_or_default());
+        screen.network = project.network;
+        screen.configured = true;
+        screen
+    }
+
     /// Creates an empty form.
     pub fn new(sandbox: Rc<dyn Sandbox>) -> Self {
         let mut screen: Self = Self {
@@ -67,6 +113,7 @@ impl LaunchScreen {
             ],
             network: false,
             focus: COMMAND,
+            configured: false,
             error: None,
         };
         screen.advance(0);
@@ -130,10 +177,13 @@ impl LaunchScreen {
 impl Component for LaunchScreen {
     /// Draws the fields, the network switch and the help or the error.
     fn draw(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
-        let block: Block = Block::bordered()
+        let mut block: Block = Block::bordered()
             .border_type(BorderType::Rounded)
             .border_style(theme.border)
             .padding(Padding::uniform(1));
+        if self.configured {
+            block = block.title(Line::styled(format!(" {FILE} "), theme.accent));
+        }
         let [command, workspace, read, profile, network, _, message]: [Rect; 7] =
             Layout::vertical([Constraint::Length(1); 7]).areas(block.inner(area));
         frame.render_widget(block, area);
