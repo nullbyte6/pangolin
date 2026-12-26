@@ -16,3 +16,4 @@
 - Add persistent profiles in the .pg folder
 - Update profiles to encrypted files in the .pangolin folder
 - Add password to profiles
+- Add passwd command to change the password of a profile
