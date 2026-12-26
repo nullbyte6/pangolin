@@ -22,3 +22,6 @@
 - Update session header to show only the workspace folder
 - Fix unnecessary redraws of the tui when no program is running
 - Add command palette to the tui
+- Add project configuration in the pangolin.toml file
+- Add approval of the project permissions before using them
+- Add project configuration to the tui
