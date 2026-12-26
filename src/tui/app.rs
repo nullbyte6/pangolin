@@ -17,8 +17,11 @@ use super::{
     theme::Theme,
 };
 
-/// Longest time between two draws, so that running programs look fluid.
-const INTERVAL: Duration = Duration::from_millis(30);
+/// Longest time between two draws while a program runs, so that it looks fluid.
+const ACTIVE: Duration = Duration::from_millis(30);
+/// Longest time between two draws otherwise, enough to follow the size of the window.
+/// Keys are always handled at once.
+const IDLE: Duration = Duration::from_millis(250);
 
 /// Owns the open screens and dispatches events to the active one.
 pub struct App {
@@ -44,11 +47,19 @@ impl App {
                 self.update(frame.area());
                 self.draw(frame);
             })?;
-            if poll(INTERVAL)? {
+            if poll(self.interval())? {
                 self.on_event(read()?);
             }
         }
         Ok(())
+    }
+
+    /// Returns how long to wait for a key before drawing again.
+    fn interval(&self) -> Duration {
+        match self.screens.last() {
+            Some(screen) if screen.captures() => ACTIVE,
+            _ => IDLE,
+        }
     }
 
     /// Divides the window into header, body and footer.
