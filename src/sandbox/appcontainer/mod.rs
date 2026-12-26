@@ -6,57 +6,52 @@ mod interrupt;
 mod job;
 mod process;
 mod profile;
+mod stdio;
 mod workspace;
 
 use std::{
-    fs::File,
-    io::{PipeReader, PipeWriter, Result, pipe},
-    os::windows::io::AsRawHandle,
+    io::Result,
     path::{Path, PathBuf},
 };
 
 use windows::{
     Win32::{
-        Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation},
+        Foundation::HANDLE,
         Security::SECURITY_CAPABILITIES,
         System::Threading::{
-            CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
-            EXTENDED_STARTUPINFO_PRESENT, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            CREATE_UNICODE_ENVIRONMENT, CreateProcessW, EXTENDED_STARTUPINFO_PRESENT,
             PROC_THREAD_ATTRIBUTE_JOB_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-            PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+            PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTUPINFOEXW,
         },
     },
     core::{HSTRING, PCWSTR, PWSTR},
 };
 
-use super::{Command, Policy, Process, Sandbox};
+use super::{Command, Policy, Process, Sandbox, Size};
 use attributes::Attributes;
 use encoding::{command_line, environment};
 use interrupt::Interrupt;
 use job::Job;
 use process::AppContainerProcess;
 use profile::Profile;
+use stdio::{Pipes, PseudoConsole, Stdio};
 use workspace::Workspace;
 
 /// Runs each command in its own disposable AppContainer.
 pub struct AppContainerSandbox;
 
-impl AppContainerSandbox {
-    /// Lets the child inherit a handle. The handle list keeps every other handle private.
-    fn inheritable(source: &impl AsRawHandle) -> Result<HANDLE> {
-        let handle: HANDLE = HANDLE(source.as_raw_handle());
-        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT)? };
-        Ok(handle)
-    }
-}
-
 impl Sandbox for AppContainerSandbox {
     /// Creates the process already inside the container and the job, so it never runs unprotected.
     ///
-    /// The command gets no console and no input: sharing the console would let it type
-    /// into the user's shell. It starts in the workspace, or in its private folder without one.
-    /// Interruptions are handled before touching any permission. Every buffer passed to the system outlives the call.
-    fn spawn(&self, command: &Command, policy: &Policy) -> Result<Box<dyn Process>> {
+    /// It starts in the workspace, or in its private folder without one. Interruptions are
+    /// handled before touching any permission. Every buffer passed to the system outlives
+    /// the call.
+    fn spawn(
+        &self,
+        command: &Command,
+        policy: &Policy,
+        terminal: Option<Size>,
+    ) -> Result<Box<dyn Process>> {
         let mut line: Vec<u16> = command_line(command)?;
         let interrupt: Interrupt = Interrupt::new()?;
         let profile: Profile = Profile::new(policy.network)?;
@@ -72,23 +67,21 @@ impl Sandbox for AppContainerSandbox {
             .map_or(profile.folder(), |workspace: &Workspace| workspace.path());
         let folder: HSTRING = HSTRING::from(start);
 
-        let input: File = File::open("NUL")?;
-        let (reader, writer): (PipeReader, PipeWriter) = pipe()?;
-        let handles: [HANDLE; 2] = [Self::inheritable(&input)?, Self::inheritable(&writer)?];
+        let stdio: Box<dyn Stdio> = match terminal {
+            Some(size) => Box::new(PseudoConsole::new(size)?),
+            None => Box::new(Pipes::new()?),
+        };
         let jobs: [HANDLE; 1] = [job.handle()];
         let capabilities: [SECURITY_CAPABILITIES; 1] = [profile.capabilities()];
 
         let mut attributes: Attributes = Attributes::new(3)?;
         attributes.set(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities)?;
-        attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &handles)?;
+        stdio.attach(&mut attributes)?;
         attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs)?;
 
         let mut startup: STARTUPINFOEXW = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
-        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        startup.StartupInfo.hStdInput = handles[0];
-        startup.StartupInfo.hStdOutput = handles[1];
-        startup.StartupInfo.hStdError = handles[1];
+        let flags: PROCESS_CREATION_FLAGS = stdio.configure(&mut startup.StartupInfo);
         startup.lpAttributeList = attributes.list();
 
         let mut info: PROCESS_INFORMATION = PROCESS_INFORMATION::default();
@@ -98,16 +91,17 @@ impl Sandbox for AppContainerSandbox {
                 Some(PWSTR(line.as_mut_ptr())),
                 None,
                 None,
-                true,
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
+                terminal.is_none(),
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | flags,
                 Some(env.as_ptr().cast()),
                 &folder,
                 &startup.StartupInfo,
                 &mut info,
             )?
         };
+        drop(attributes);
         Ok(Box::new(AppContainerProcess::new(
-            info, reader, job, workspace, profile, interrupt,
+            info, stdio, job, workspace, profile, interrupt,
         )))
     }
 }

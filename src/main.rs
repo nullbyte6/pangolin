@@ -5,6 +5,7 @@
 mod cli;
 mod runner;
 mod sandbox;
+mod terminal;
 mod tui;
 use cli::Cli;
 use ratatui::{DefaultTerminal, restore, try_init};

@@ -1,6 +1,6 @@
 //! Extended attributes for process creation.
 
-use std::{marker::PhantomData, mem::size_of_val};
+use std::{ffi::c_void, marker::PhantomData, mem::size_of_val};
 
 use windows::{
     Win32::System::Threading::{
@@ -38,13 +38,23 @@ impl<'a> Attributes<'a> {
 
     /// Sets an attribute to the given values.
     pub fn set<T>(&mut self, attribute: u32, values: &'a [T]) -> Result<()> {
+        self.update(attribute, values.as_ptr().cast(), size_of_val(values))
+    }
+
+    /// Sets an attribute whose value is the handle itself and not a pointer to it.
+    pub fn set_handle(&mut self, attribute: u32, handle: isize) -> Result<()> {
+        self.update(attribute, handle as *const c_void, size_of::<isize>())
+    }
+
+    /// Stores a value in the list. The pointer must be valid for the lifetime of the list.
+    fn update(&mut self, attribute: u32, value: *const c_void, size: usize) -> Result<()> {
         unsafe {
             UpdateProcThreadAttribute(
                 self.list(),
                 0,
                 attribute as usize,
-                Some(values.as_ptr().cast()),
-                size_of_val(values),
+                Some(value),
+                size,
                 None,
                 None,
             )

@@ -4,29 +4,50 @@
 mod appcontainer;
 mod command;
 mod policy;
+mod size;
 
 pub use command::Command;
 pub use policy::Policy;
+pub use size::Size;
 
 #[cfg(windows)]
 use appcontainer::AppContainerSandbox;
 #[cfg(not(windows))]
 use std::io::{Error, ErrorKind};
-use std::io::{PipeReader, Result};
+use std::{
+    io::{PipeReader, PipeWriter, Result},
+    time::Duration,
+};
 
 /// A mechanism able to run commands in isolation.
 pub trait Sandbox {
     /// Starts a command under the given policy, or fails without running it.
-    fn spawn(&self, command: &Command, policy: &Policy) -> Result<Box<dyn Process>>;
+    ///
+    /// With a terminal size the command gets a private terminal and can be interactive.
+    /// Without it the command has no input and its output is plain.
+    fn spawn(
+        &self,
+        command: &Command,
+        policy: &Policy,
+        terminal: Option<Size>,
+    ) -> Result<Box<dyn Process>>;
 }
 
 /// A command running inside a sandbox. Dropping it kills the command.
 pub trait Process {
+    /// Hands over the input of an interactive command. Only the first call returns it.
+    fn take_input(&mut self) -> Option<PipeWriter>;
+
     /// Hands over the combined standard output and error. Only the first call returns it.
+    /// Whoever takes it must keep reading until the end, or the command will block.
     fn take_output(&mut self) -> Option<PipeReader>;
 
-    /// Waits for the command, kills any process it left behind and returns its exit code.
-    fn wait(&mut self) -> Result<u32>;
+    /// Changes the size of the terminal of an interactive command.
+    fn resize(&mut self, size: Size) -> Result<()>;
+
+    /// Waits up to the given time. Once the command ends, kills any process it left behind
+    /// and returns its exit code.
+    fn poll(&mut self, timeout: Duration) -> Result<Option<u32>>;
 }
 
 /// Returns the sandbox of the current operating system.

@@ -1,13 +1,22 @@
-//! Runs a sandboxed command and shows its output.
+//! Runs a sandboxed command and connects it with the user.
 
 use std::{
-    io::{BufRead, BufReader, IsTerminal, PipeReader, Result, Write, copy, stdout},
+    io::{BufRead, BufReader, IsTerminal, PipeReader, Read, Result, Write, copy, stdout},
     thread::{JoinHandle, spawn},
+    time::Duration,
 };
 
-use crate::sandbox::{Command, Policy, Process, Sandbox};
+use crate::{
+    sandbox::{Command, Policy, Process, Sandbox, Size},
+    terminal::{Filter, Terminal, native},
+};
 
-/// Connects a sandbox with the standard output.
+/// Time between checks for changes in the size of the terminal.
+const INTERVAL: Duration = Duration::from_millis(100);
+/// Number of bytes read at once from an interactive command.
+const CHUNK: usize = 8192;
+
+/// Connects a sandbox with the standard input and output.
 pub struct Runner {
     /// Sandbox where the commands run.
     sandbox: Box<dyn Sandbox>,
@@ -20,17 +29,72 @@ impl Runner {
     }
 
     /// Runs a command until it ends and returns its exit code.
+    ///
+    /// The command is interactive only when the user is at a terminal. The thread that reads
+    /// the keyboard is never joined, because it stays blocked until the next key.
     pub fn run(&self, command: &Command, policy: &Policy) -> Result<u32> {
-        let mut process: Box<dyn Process> = self.sandbox.spawn(command, policy)?;
-        let printer: Option<JoinHandle<Result<()>>> = process
-            .take_output()
-            .map(|output: PipeReader| spawn(move || Self::print(output)));
-        let code: u32 = process.wait()?;
+        let terminal: Option<Box<dyn Terminal>> = native()?;
+        let mut size: Option<Size> = terminal
+            .as_deref()
+            .map(|terminal: &dyn Terminal| terminal.size())
+            .transpose()?;
+        let mut process: Box<dyn Process> = self.sandbox.spawn(command, policy, size)?;
+        let printer: Option<JoinHandle<Result<()>>> =
+            process
+                .take_output()
+                .map(|output: PipeReader| match terminal {
+                    Some(_) => spawn(move || Self::show(output)),
+                    None => spawn(move || Self::print(output)),
+                });
+        if let (Some(terminal), Some(mut input)) = (&terminal, process.take_input()) {
+            let mut keyboard: Box<dyn Read + Send> = terminal.keyboard();
+            let _: JoinHandle<Result<u64>> = spawn(move || copy(&mut keyboard, &mut input));
+        }
+
+        let code: u32 = loop {
+            let code: Option<u32> = process.poll(INTERVAL)?;
+            let Some(code): Option<u32> = code else {
+                Self::follow(terminal.as_deref(), &mut size, process.as_mut())?;
+                continue;
+            };
+            break code;
+        };
         let Some(printer): Option<JoinHandle<Result<()>>> = printer else {
             return Ok(code);
         };
         printer.join().expect("the printer thread panicked")?;
         Ok(code)
+    }
+
+    /// Resizes the terminal of the command when the user's terminal changes.
+    fn follow(
+        terminal: Option<&dyn Terminal>,
+        size: &mut Option<Size>,
+        process: &mut dyn Process,
+    ) -> Result<()> {
+        let Some(terminal): Option<&dyn Terminal> = terminal else {
+            return Ok(());
+        };
+        let current: Size = terminal.size()?;
+        if *size != Some(current) {
+            process.resize(current)?;
+            *size = Some(current);
+        }
+        Ok(())
+    }
+
+    /// Shows the screen of an interactive command as soon as it changes.
+    fn show(mut output: PipeReader) -> Result<()> {
+        let mut filter: Filter = Filter::new();
+        let mut buffer: Vec<u8> = vec![0; CHUNK];
+        loop {
+            let count: usize = output.read(&mut buffer)?;
+            if count == 0 {
+                return Ok(());
+            }
+            stdout().write_all(&filter.apply(&buffer[..count]))?;
+            stdout().flush()?;
+        }
     }
 
     /// Copies the output unchanged to files and pipes, and cleaned up to terminals.
