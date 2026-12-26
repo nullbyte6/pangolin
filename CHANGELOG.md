@@ -18,3 +18,5 @@
 - Add password to profiles
 - Add passwd command to change the password of a profile
 - Add sandbox launcher and embedded sessions to the tui
+- Add change password screen to the tui
+- Update session header to show only the workspace folder
