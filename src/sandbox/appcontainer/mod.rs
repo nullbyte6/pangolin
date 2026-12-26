@@ -1,6 +1,7 @@
 //! Windows sandbox: an AppContainer for access control plus a job object for limits.
 
 mod attributes;
+mod cipher;
 mod encoding;
 mod grant;
 mod home;
@@ -10,6 +11,7 @@ mod lock;
 mod process;
 mod profile;
 mod stdio;
+mod vault;
 
 use std::{
     io::{Error, ErrorKind, Result},
@@ -33,7 +35,7 @@ use super::{Command, Policy, Process, Sandbox, Size};
 use attributes::Attributes;
 use encoding::{command_line, environment};
 use grant::{Access, Grant};
-use home::open_home;
+use home::Home;
 use interrupt::Interrupt;
 use job::Job;
 use process::AppContainerProcess;
@@ -87,18 +89,22 @@ impl Sandbox for AppContainerSandbox {
             .as_ref()
             .map(|path: &PathBuf| Grant::new(path, Access::Modify, profile.sid()))
             .transpose()?;
-        let persistent: Option<Grant> = policy
+        let persistent: Option<Home> = policy
             .profile
             .as_ref()
-            .map(|name: &String| Grant::new(&open_home(name)?, Access::Modify, profile.sid()))
+            .map(|name: &String| Home::new(name))
             .transpose()?;
-        let home: PathBuf = persistent
+        let shared: Option<Grant> = persistent
+            .as_ref()
+            .map(|home: &Home| Grant::new(home.path(), Access::Modify, profile.sid()))
+            .transpose()?;
+        let home: PathBuf = shared
             .as_ref()
             .map_or(profile.folder(), Grant::path)
             .to_path_buf();
         let start: &Path = workspace.as_ref().map_or(home.as_path(), Grant::path);
         let folder: HSTRING = HSTRING::from(start);
-        let mut grants: Vec<Grant> = workspace.into_iter().chain(persistent).collect();
+        let mut grants: Vec<Grant> = workspace.into_iter().chain(shared).collect();
         grants.extend(Self::share(policy, &grants, profile.sid())?);
         let job: Job = Job::new(policy)?;
         let env: Vec<u16> = environment(policy, &home);
@@ -137,7 +143,7 @@ impl Sandbox for AppContainerSandbox {
         };
         drop(attributes);
         Ok(Box::new(AppContainerProcess::new(
-            info, stdio, job, grants, profile, interrupt,
+            info, stdio, job, grants, persistent, profile, interrupt,
         )))
     }
 }

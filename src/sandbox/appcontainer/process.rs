@@ -11,11 +11,14 @@ use windows::Win32::{
     System::Threading::{GetExitCodeProcess, PROCESS_INFORMATION, WaitForSingleObject},
 };
 
-use super::{grant::Grant, interrupt::Interrupt, job::Job, profile::Profile, stdio::Stdio};
+use super::{
+    grant::Grant, home::Home, interrupt::Interrupt, job::Job, profile::Profile, stdio::Stdio,
+};
 use crate::sandbox::{Process, Size};
 
 /// Owns everything a running command needs. Fields are released in order: first the
-/// processes die, then the shared folders are closed and finally the profile is deleted.
+/// processes die, then the shared folders are closed, the home is
+/// encrypted and finally the profile is deleted.
 pub struct AppContainerProcess {
     /// Main process of the command.
     handle: OwnedHandle,
@@ -25,6 +28,8 @@ pub struct AppContainerProcess {
     stdio: Box<dyn Stdio>,
     /// Folders shared with the command.
     grants: Vec<Grant>,
+    /// Persistent home of the command, if any.
+    home: Option<Home>,
     /// Identity and private folder of the command.
     _profile: Profile,
     /// Keeps pangolin alive on interruptions until everything above is released.
@@ -38,6 +43,7 @@ impl AppContainerProcess {
         stdio: Box<dyn Stdio>,
         job: Job,
         grants: Vec<Grant>,
+        home: Option<Home>,
         profile: Profile,
         interrupt: Interrupt,
     ) -> Self {
@@ -47,6 +53,7 @@ impl AppContainerProcess {
             job,
             stdio,
             grants,
+            home,
             _profile: profile,
             interrupt,
         }
@@ -70,7 +77,8 @@ impl Process for AppContainerProcess {
     }
 
     /// Waits for the main process. When it ends, kills the rest of the job, closes the
-    /// shared folders and lets the output end. Every folder is tried even if one fails.
+    /// shared folders, encrypts the home and lets the output end. Every folder is tried
+    /// even if one fails.
     ///
     /// An interruption kills the command and returns the code Windows uses for Ctrl+C.
     fn poll(&mut self, timeout: Duration) -> Result<Option<u32>> {
@@ -88,7 +96,11 @@ impl Process for AppContainerProcess {
         for grant in &mut self.grants {
             result = result.and(grant.revoke());
         }
-        result?;
+        let sealed: Result<()> = self
+            .home
+            .as_mut()
+            .map_or(Ok(()), |home: &mut Home| home.close());
+        result.and(sealed)?;
         self.stdio.close();
         Ok(Some(code))
     }
