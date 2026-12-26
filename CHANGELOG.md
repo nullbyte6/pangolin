@@ -7,3 +7,5 @@
 - Update code style with explicit types and direct imports
 - Add windows sandbox with appcontainer and job object
 - Add run command to execute programs in the sandbox
+- Add workspace option to share one folder with the sandbox
+- Add cleanup of permissions when a command is interrupted
