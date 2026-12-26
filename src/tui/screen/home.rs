@@ -10,7 +10,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use super::{HelpScreen, LaunchScreen, Screen};
+use super::{HelpScreen, LaunchScreen, PasswdScreen, Screen};
 use crate::{
     sandbox::Sandbox,
     tui::{
@@ -66,6 +66,10 @@ impl Screen for HomeScreen {
                 label: "new sandbox",
             },
             Hint {
+                key: "p",
+                label: "change password",
+            },
+            Hint {
                 key: "?",
                 label: "help",
             },
@@ -76,10 +80,13 @@ impl Screen for HomeScreen {
         ]
     }
 
-    /// Opens the form or the help, or quits.
+    /// Opens one of the forms or the help, or quits.
     fn on_key(&mut self, key: KeyEvent) -> Action {
         match key.code {
             KeyCode::Enter => Action::Open(Box::new(LaunchScreen::new(Rc::clone(&self.sandbox)))),
+            KeyCode::Char('p') => {
+                Action::Open(Box::new(PasswdScreen::new(Rc::clone(&self.sandbox))))
+            }
             KeyCode::Char('?') => Action::Open(Box::new(HelpScreen)),
             KeyCode::Char('q') => Action::Quit,
             _ => Action::None,

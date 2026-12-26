@@ -3,12 +3,14 @@
 mod help;
 mod home;
 mod launch;
+mod passwd;
 mod password;
 mod session;
 
 pub use help::HelpScreen;
 pub use home::HomeScreen;
 pub use launch::LaunchScreen;
+pub use passwd::PasswdScreen;
 pub use password::PasswordScreen;
 pub use session::SessionScreen;
 
