@@ -12,3 +12,5 @@
 - Add private terminal for interactive commands in the sandbox
 - Add read option to share folders without write access
 - Add lock to change folder permissions safely from several processes
+- Fix exit code when a command deletes its shared folder
+- Add persistent profiles in the .pg folder
