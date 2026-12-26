@@ -8,6 +8,8 @@ pub struct Policy {
     pub network: bool,
     /// Folder of the user that the command can read and modify, or `None` to share nothing.
     pub workspace: Option<PathBuf>,
+    /// Folders of the user that the command can read and run programs from, but not modify.
+    pub read: Vec<PathBuf>,
     /// Maximum memory in bytes for the command and all its children.
     pub memory: usize,
     /// Maximum number of processes alive at once.
@@ -22,6 +24,7 @@ impl Default for Policy {
         Self {
             network: false,
             workspace: None,
+            read: Vec::new(),
             memory: 2 * 1024 * 1024 * 1024,
             processes: 64,
             env: vec![

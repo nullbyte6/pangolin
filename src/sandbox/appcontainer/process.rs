@@ -11,11 +11,11 @@ use windows::Win32::{
     System::Threading::{GetExitCodeProcess, PROCESS_INFORMATION, WaitForSingleObject},
 };
 
-use super::{interrupt::Interrupt, job::Job, profile::Profile, stdio::Stdio, workspace::Workspace};
+use super::{grant::Grant, interrupt::Interrupt, job::Job, profile::Profile, stdio::Stdio};
 use crate::sandbox::{Process, Size};
 
 /// Owns everything a running command needs. Fields are released in order: first the
-/// processes die, then the workspace is closed and finally the profile is deleted.
+/// processes die, then the shared folders are closed and finally the profile is deleted.
 pub struct AppContainerProcess {
     /// Main process of the command.
     handle: OwnedHandle,
@@ -23,8 +23,8 @@ pub struct AppContainerProcess {
     job: Job,
     /// Input and output of the command.
     stdio: Box<dyn Stdio>,
-    /// Folder shared with the command, if any.
-    workspace: Option<Workspace>,
+    /// Folders shared with the command.
+    grants: Vec<Grant>,
     /// Identity and private folder of the command.
     _profile: Profile,
     /// Keeps pangolin alive on interruptions until everything above is released.
@@ -37,7 +37,7 @@ impl AppContainerProcess {
         info: PROCESS_INFORMATION,
         stdio: Box<dyn Stdio>,
         job: Job,
-        workspace: Option<Workspace>,
+        grants: Vec<Grant>,
         profile: Profile,
         interrupt: Interrupt,
     ) -> Self {
@@ -46,7 +46,7 @@ impl AppContainerProcess {
             handle: unsafe { OwnedHandle::from_raw_handle(info.hProcess.0) },
             job,
             stdio,
-            workspace,
+            grants,
             _profile: profile,
             interrupt,
         }
@@ -70,7 +70,7 @@ impl Process for AppContainerProcess {
     }
 
     /// Waits for the main process. When it ends, kills the rest of the job, closes the
-    /// workspace and lets the output end.
+    /// shared folders and lets the output end. Every folder is tried even if one fails.
     ///
     /// An interruption kills the command and returns the code Windows uses for Ctrl+C.
     fn poll(&mut self, timeout: Duration) -> Result<Option<u32>> {
@@ -84,9 +84,11 @@ impl Process for AppContainerProcess {
             _ => return Err(Error::last_os_error()),
         }
         self.job.terminate()?;
-        self.workspace
-            .as_mut()
-            .map_or(Ok(()), |workspace: &mut Workspace| workspace.revoke())?;
+        let mut result: Result<()> = Ok(());
+        for grant in &mut self.grants {
+            result = result.and(grant.revoke());
+        }
+        result?;
         self.stdio.close();
         Ok(Some(code))
     }
