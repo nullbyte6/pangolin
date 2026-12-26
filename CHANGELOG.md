@@ -9,3 +9,4 @@
 - Add run command to execute programs in the sandbox
 - Add workspace option to share one folder with the sandbox
 - Add cleanup of permissions when a command is interrupted
+- Add private terminal for interactive commands in the sandbox
