@@ -21,3 +21,4 @@
 - Add change password screen to the tui
 - Update session header to show only the workspace folder
 - Fix unnecessary redraws of the tui when no program is running
+- Add command palette to the tui
