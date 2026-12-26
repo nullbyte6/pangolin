@@ -27,3 +27,4 @@
 - Add project configuration to the tui
 - Fix unclear error when a shared folder belongs to another account
 - Add environment variables to the project configuration
+- Add readme with commands, keybinds and use cases
