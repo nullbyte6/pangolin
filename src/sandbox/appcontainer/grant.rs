@@ -5,7 +5,7 @@ use std::{
     ffi::OsString,
     fs::canonicalize,
     io::{Error, ErrorKind, Result},
-    path::{Path, PathBuf},
+    path::{Display, Path, PathBuf},
     ptr::null_mut,
 };
 
@@ -82,7 +82,10 @@ impl Grant {
             granted: true,
         };
         let result: Result<()> = grant.change(GRANT_ACCESS);
-        result.map_err(|error: Error| Self::explain(&grant.path, error))?;
+        result.map_err(|error: Error| match error.kind() {
+            ErrorKind::PermissionDenied => Self::forbidden(&grant.path),
+            _ => Self::explain(&grant.path, error),
+        })?;
         Ok(grant)
     }
 
@@ -128,6 +131,25 @@ impl Grant {
     /// Adds the folder to an error.
     fn explain(path: &Path, error: Error) -> Error {
         Error::new(error.kind(), format!("{}: {error}", path.display()))
+    }
+
+    /// Builds the error for a folder whose permissions the user cannot change, with the
+    /// command that solves the usual cause. It names the user because the administrator
+    /// that runs it may have another account.
+    fn forbidden(path: &Path) -> Error {
+        let folder: Display = path.display();
+        let user: String = var_os("USERNAME").map_or("<your user>".to_owned(), |name: OsString| {
+            name.to_string_lossy().into_owned()
+        });
+        Error::new(
+            ErrorKind::PermissionDenied,
+            format!(
+                "{folder}: Windows does not let you share this folder, usually because it \
+                 belongs to another account, such as Administrators.\n\
+                 To become its owner, run this in a terminal opened as administrator:\n\n  \
+                 icacls \"{folder}\" /setowner \"{user}\" /T /C /Q"
+            ),
+        )
     }
 
     /// Builds the error for a folder that cannot be used.
