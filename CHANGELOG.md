@@ -26,3 +26,4 @@
 - Add approval of the project permissions before using them
 - Add project configuration to the tui
 - Fix unclear error when a shared folder belongs to another account
+- Add environment variables to the project configuration

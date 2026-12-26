@@ -63,7 +63,8 @@ fn quote(part: &OsStr, line: &mut Vec<u16>) {
     line.push(QUOTE);
 }
 
-/// Builds a sorted environment block with the allowed variables and the home of the command.
+/// Builds a sorted environment block with the allowed variables, the home of the command and
+/// the extra variables of the policy.
 pub fn environment(policy: &Policy, home: &Path) -> Vec<u16> {
     let mut variables: BTreeMap<&str, OsString> = BTreeMap::new();
     for name in &policy.env {
@@ -74,6 +75,9 @@ pub fn environment(policy: &Policy, home: &Path) -> Vec<u16> {
     }
     for name in HOME {
         variables.insert(name, home.into());
+    }
+    for (name, value) in &policy.variables {
+        variables.insert(name, value.clone());
     }
 
     let mut block: Vec<u16> = Vec::new();

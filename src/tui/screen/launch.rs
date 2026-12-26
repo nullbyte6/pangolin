@@ -1,6 +1,6 @@
 //! Form to choose a command and its permissions.
 
-use std::{io::Result, path::PathBuf, rc::Rc};
+use std::{collections::BTreeMap, ffi::OsString, io::Result, path::PathBuf, rc::Rc};
 
 use ratatui::{
     Frame,
@@ -13,7 +13,7 @@ use ratatui::{
 
 use super::{PasswordScreen, ReviewScreen, Screen, SessionScreen};
 use crate::{
-    project::{FILE, Project},
+    project::{FILE, Project, Variables},
     sandbox::{Command, Policy, Sandbox},
     tui::{
         action::Action,
@@ -53,6 +53,8 @@ pub struct LaunchScreen {
     focus: usize,
     /// Whether the form started with the permissions of the project.
     configured: bool,
+    /// Environment variables of the project, which the form shows but cannot change.
+    env: Variables,
     /// Problem with the last attempt.
     error: Option<String>,
 }
@@ -98,6 +100,7 @@ impl LaunchScreen {
         screen.fields[PROFILE].set(project.profile.as_deref().unwrap_or_default());
         screen.network = project.network;
         screen.configured = true;
+        screen.env = project.env.clone();
         screen
     }
 
@@ -114,6 +117,7 @@ impl LaunchScreen {
             network: false,
             focus: COMMAND,
             configured: false,
+            env: Variables::default(),
             error: None,
         };
         screen.advance(0);
@@ -140,7 +144,15 @@ impl LaunchScreen {
             self.error = Some("Write a command to run".to_owned());
             return Action::None;
         };
+        let variables: BTreeMap<String, OsString> = match self.env.expand() {
+            Ok(variables) => variables,
+            Err(error) => {
+                self.error = Some(error.to_string());
+                return Action::None;
+            }
+        };
         let policy: Policy = Policy {
+            variables,
             network: self.network,
             workspace: Some(self.text(WORKSPACE))
                 .filter(|path: &&str| !path.is_empty())
@@ -184,8 +196,18 @@ impl Component for LaunchScreen {
         if self.configured {
             block = block.title(Line::styled(format!(" {FILE} "), theme.accent));
         }
-        let [command, workspace, read, profile, network, _, message]: [Rect; 7] =
-            Layout::vertical([Constraint::Length(1); 7]).areas(block.inner(area));
+        let extra: u16 = u16::from(!self.env.is_empty());
+        let [
+            command,
+            workspace,
+            read,
+            profile,
+            network,
+            variables,
+            _,
+            message,
+        ]: [Rect; 8] = Layout::vertical([1, 1, 1, 1, 1, extra, 1, 1].map(Constraint::Length))
+            .areas(block.inner(area));
         frame.render_widget(block, area);
         for (field, row) in self.fields.iter().zip([command, workspace, read, profile]) {
             field.draw(frame, row, theme);
@@ -208,6 +230,11 @@ impl Component for LaunchScreen {
             Span::styled(state, theme.text),
         ]);
         frame.render_widget(switch, network);
+        let names: Line = Line::from(vec![
+            Span::styled(format!("{:<18}", "Variables"), theme.muted),
+            Span::styled(self.env.names(), theme.text),
+        ]);
+        frame.render_widget(names, variables);
         let text: Line = self.error.as_ref().map_or_else(
             || Line::styled(HELP[self.focus], theme.muted),
             |error: &String| Line::styled(error.as_str(), theme.danger),

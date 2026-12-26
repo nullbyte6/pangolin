@@ -4,8 +4,12 @@
 //! project. So it is only a request: nothing applies until the user approves it.
 
 mod approvals;
+mod variables;
+
+pub use variables::Variables;
 
 use std::{
+    collections::BTreeMap,
     env::current_dir,
     fs::{canonicalize, read_to_string},
     io::{Error, ErrorKind, Result},
@@ -35,6 +39,8 @@ struct Config {
     read: Vec<PathBuf>,
     /// Name of the persistent profile.
     profile: Option<String>,
+    /// Environment variables, whose values can refer to those of the user.
+    env: BTreeMap<String, String>,
 }
 
 /// Permissions requested by a project, with the real location of every folder.
@@ -49,6 +55,8 @@ pub struct Project {
     pub read: Vec<PathBuf>,
     /// Name of the persistent profile.
     pub profile: Option<String>,
+    /// Environment variables for the command.
+    pub env: Variables,
 }
 
 impl Project {
@@ -83,6 +91,9 @@ impl Project {
                 .map(locate)
                 .collect::<Result<Vec<PathBuf>>>()?,
             profile: config.profile,
+            env: Variables::new(config.env).map_err(|error: Error| {
+                Error::new(error.kind(), visible(&format!("{FILE}: {error}")))
+            })?,
             folder,
         }))
     }
@@ -128,6 +139,15 @@ impl Project {
                 .iter()
                 .map(|path: &PathBuf| format!("  {}", path.display())),
         );
+        if !self.env.is_empty() {
+            lines.push("Environment variables:".to_owned());
+            lines.extend(
+                self.env
+                    .describe()
+                    .into_iter()
+                    .map(|variable: String| format!("  {variable}")),
+            );
+        }
         lines.join("\n")
     }
 

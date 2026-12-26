@@ -52,6 +52,7 @@ fn start() -> Result<i32> {
                 policy.network |= project.network;
                 policy.workspace = policy.workspace.or(project.workspace);
                 policy.read.extend(project.read);
+                policy.variables = project.env.expand()?;
                 profile = profile.or(project.profile);
             }
             policy.profile = profile

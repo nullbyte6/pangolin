@@ -1,6 +1,6 @@
 //! Permissions and limits applied to a sandboxed command.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
 use super::Account;
 
@@ -20,6 +20,8 @@ pub struct Policy {
     pub processes: u32,
     /// Names of the environment variables the command can see. The rest are hidden.
     pub env: Vec<&'static str>,
+    /// Values of extra variables by name, in uppercase. They replace any other value.
+    pub variables: BTreeMap<String, OsString>,
 }
 
 impl Default for Policy {
@@ -44,6 +46,7 @@ impl Default for Policy {
                 "SYSTEMROOT",
                 "WINDIR",
             ],
+            variables: BTreeMap::new(),
         }
     }
 }
