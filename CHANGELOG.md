@@ -14,3 +14,4 @@
 - Add lock to change folder permissions safely from several processes
 - Fix exit code when a command deletes its shared folder
 - Add persistent profiles in the .pg folder
+- Update profiles to encrypted files in the .pangolin folder
