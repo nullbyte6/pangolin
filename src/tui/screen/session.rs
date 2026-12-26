@@ -3,7 +3,7 @@
 use std::{
     io::{Error, PipeReader, PipeWriter, Result, Write},
     mem::{replace, take},
-    path::PathBuf,
+    path::{Path, PathBuf, absolute},
     rc::Rc,
     time::Duration,
 };
@@ -95,15 +95,22 @@ impl SessionScreen {
         self.policy.profile = Some(account);
     }
 
+    /// Returns the last folder of a path, or the whole path if it has none.
+    fn folder(path: &Path) -> String {
+        let full: PathBuf = absolute(path).unwrap_or_else(|_: Error| path.to_owned());
+        full.file_name()
+            .unwrap_or(full.as_os_str())
+            .to_string_lossy()
+            .into_owned()
+    }
+
     /// Describes the permissions.
     fn summarize(policy: &Policy, profile: &str) -> String {
         let network: &str = if policy.network { "allowed" } else { "denied" };
         let workspace: String = policy
             .workspace
-            .as_ref()
-            .map_or("none".to_owned(), |path: &PathBuf| {
-                path.display().to_string()
-            });
+            .as_deref()
+            .map_or("none".to_owned(), Self::folder);
         let profile: &str = if profile.is_empty() {
             "temporary"
         } else {
