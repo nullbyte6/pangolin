@@ -3,11 +3,14 @@
 //! Curl up before you run
 
 mod cli;
+mod project;
 mod runner;
 mod sandbox;
+mod storage;
 mod terminal;
 mod tui;
 use cli::Cli;
+use project::Project;
 use ratatui::{DefaultTerminal, restore, try_init};
 use runner::Runner;
 use sandbox::{Sandbox, native};
@@ -40,9 +43,17 @@ fn start() -> Result<i32> {
         Cli::Run {
             command,
             mut policy,
-            profile,
+            config,
+            mut profile,
         } => {
             let runner: Runner = Runner::new(native()?);
+            if config && let Some(project) = Project::find()? {
+                runner.review(&project)?;
+                policy.network |= project.network;
+                policy.workspace = policy.workspace.or(project.workspace);
+                policy.read.extend(project.read);
+                profile = profile.or(project.profile);
+            }
             policy.profile = profile
                 .map(|name: String| runner.log_in(name))
                 .transpose()?;

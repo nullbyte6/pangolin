@@ -11,7 +11,7 @@ use crate::sandbox::{Command, Policy};
 
 /// Shown when the arguments are not valid.
 const USAGE: &str = "usage: pangolin
-       pangolin run [--net] [--workspace <folder>] [--read <folder>]... [--profile <name>] [--] <program> [args...]
+       pangolin run [--no-config] [--net] [--workspace <folder>] [--read <folder>]... [--profile <name>] [--] <program> [args...]
        pangolin passwd <name>";
 
 /// What the user asked for.
@@ -24,6 +24,8 @@ pub enum Cli {
         command: Command,
         /// Permissions of the command.
         policy: Box<Policy>,
+        /// Whether to use the configuration file of the project.
+        config: bool,
         /// Name of the persistent profile, whose password has to be asked.
         profile: Option<String>,
     },
@@ -63,10 +65,12 @@ impl Cli {
     fn run<I: Iterator<Item = OsString>>(mut args: Peekable<I>) -> Result<Self> {
         let mut policy: Policy = Policy::default();
         let mut profile: Option<String> = None;
+        let mut config: bool = true;
         while let Some(option) =
             args.next_if(|arg: &OsString| arg.to_string_lossy().starts_with('-'))
         {
             match option.to_str() {
+                Some("--no-config") => config = false,
                 Some("--net") => policy.network = true,
                 Some("--workspace") => {
                     let path: OsString = args.next().ok_or_else(Self::usage)?;
@@ -91,6 +95,7 @@ impl Cli {
                 args: args.collect(),
             },
             policy: Box::new(policy),
+            config,
             profile,
         })
     }

@@ -3,15 +3,16 @@
 use std::{
     io::{
         BufRead, BufReader, Error, ErrorKind, IsTerminal, PipeReader, Read, Result, Write, copy,
-        stdout,
+        stderr, stdin, stdout,
     },
     thread::{JoinHandle, spawn},
     time::Duration,
 };
 
 use crate::{
+    project::{FILE, Project},
     sandbox::{Account, Command, Password, Policy, Process, Sandbox, Size},
-    terminal::{Filter, Terminal, ask, native},
+    terminal::{Filter, Terminal, ask, confirm, native},
 };
 
 /// Time between checks for changes in the size of the terminal.
@@ -29,6 +30,34 @@ impl Runner {
     /// Creates a runner on top of the given sandbox.
     pub fn new(sandbox: Box<dyn Sandbox>) -> Self {
         Self { sandbox }
+    }
+
+    /// Asks the user to approve the permissions of a project, unless they already did.
+    ///
+    /// Without a terminal it fails, because nobody could answer.
+    pub fn review(&self, project: &Project) -> Result<()> {
+        if project.is_approved()? {
+            return Ok(());
+        }
+        if !stdin().is_terminal() || !stderr().is_terminal() {
+            return Err(Error::new(
+                ErrorKind::PermissionDenied,
+                format!(
+                    "{FILE} is new or has changed; approve it from a terminal or use --no-config"
+                ),
+            ));
+        }
+        eprintln!("{FILE} is new or has changed. It asks for these permissions:");
+        for line in project.describe() {
+            eprintln!("  {line}");
+        }
+        if !confirm("Allow them from now on?")? {
+            return Err(Error::new(
+                ErrorKind::PermissionDenied,
+                format!("{FILE} was not approved"),
+            ));
+        }
+        project.approve()
     }
 
     /// Asks for the password of a profile, twice if it is new.

@@ -1,8 +1,6 @@
 //! Persistent home folders for sandboxed commands, encrypted while they are not in use.
 
 use std::{
-    env::var_os,
-    ffi::OsString,
     fs::{
         File, TryLockError, canonicalize, create_dir, create_dir_all, exists, read, remove_dir_all,
         rename,
@@ -17,10 +15,11 @@ use super::{
     cipher::Secret,
     vault::{is_link, load, reseal, save},
 };
-use crate::sandbox::{Account, Password};
+use crate::{
+    sandbox::{Account, Password},
+    storage::root,
+};
 
-/// Folder with all the profiles, inside the home of the user.
-const FOLDER: &str = ".pangolin";
 /// Shortest password allowed.
 const MINIMUM: usize = 8;
 /// Longest profile name.
@@ -133,9 +132,7 @@ impl Home {
     /// Checks a name and returns the folder with all the profiles.
     fn root(name: &str) -> Result<PathBuf> {
         Self::validate(name)?;
-        let user: OsString =
-            var_os("USERPROFILE").ok_or_else(|| Error::other("USERPROFILE is not defined"))?;
-        Ok(PathBuf::from(user).join(FOLDER))
+        root()
     }
 
     /// Accepts only names that cannot lead to another folder.

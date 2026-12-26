@@ -6,7 +6,7 @@ mod filter;
 mod prompt;
 
 pub use filter::Filter;
-pub use prompt::ask;
+pub use prompt::{ask, confirm};
 
 use std::io::{Read, Result};
 

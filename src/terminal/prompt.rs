@@ -1,4 +1,4 @@
-//! Questions whose answer is not shown.
+//! Questions for the user in the terminal.
 
 use std::io::{Error, ErrorKind, Result, Stderr, Write, stderr};
 
@@ -24,6 +24,31 @@ pub fn ask(question: &str) -> Result<Password> {
     disable_raw_mode()?;
     writeln!(output)?;
     result
+}
+
+/// Asks a yes or no question. Only the key `y` means yes.
+pub fn confirm(question: &str) -> Result<bool> {
+    let mut output: Stderr = stderr();
+    write!(output, "{question} [y/N] ")?;
+    output.flush()?;
+    enable_raw_mode()?;
+    let result: Result<bool> = choose();
+    disable_raw_mode()?;
+    writeln!(output)?;
+    result
+}
+
+/// Waits for the first key.
+fn choose() -> Result<bool> {
+    loop {
+        let event: Event = read()?;
+        let Some(key): Option<KeyEvent> = event.as_key_press_event() else {
+            continue;
+        };
+        if !matches!(key.code, KeyCode::Modifier(_)) {
+            return Ok(matches!(key.code, KeyCode::Char('y' | 'Y')));
+        }
+    }
 }
 
 /// Reads keys until the user confirms or cancels.
