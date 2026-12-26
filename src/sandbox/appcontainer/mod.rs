@@ -2,14 +2,17 @@
 
 mod attributes;
 mod encoding;
+mod interrupt;
 mod job;
 mod process;
 mod profile;
+mod workspace;
 
 use std::{
     fs::File,
     io::{PipeReader, PipeWriter, Result, pipe},
     os::windows::io::AsRawHandle,
+    path::{Path, PathBuf},
 };
 
 use windows::{
@@ -29,9 +32,11 @@ use windows::{
 use super::{Command, Policy, Process, Sandbox};
 use attributes::Attributes;
 use encoding::{command_line, environment};
+use interrupt::Interrupt;
 use job::Job;
 use process::AppContainerProcess;
 use profile::Profile;
+use workspace::Workspace;
 
 /// Runs each command in its own disposable AppContainer.
 pub struct AppContainerSandbox;
@@ -49,13 +54,23 @@ impl Sandbox for AppContainerSandbox {
     /// Creates the process already inside the container and the job, so it never runs unprotected.
     ///
     /// The command gets no console and no input: sharing the console would let it type
-    /// into the user's shell. Every buffer passed to the system outlives the call.
+    /// into the user's shell. It starts in the workspace, or in its private folder without one.
+    /// Interruptions are handled before touching any permission. Every buffer passed to the system outlives the call.
     fn spawn(&self, command: &Command, policy: &Policy) -> Result<Box<dyn Process>> {
         let mut line: Vec<u16> = command_line(command)?;
+        let interrupt: Interrupt = Interrupt::new()?;
         let profile: Profile = Profile::new(policy.network)?;
+        let workspace: Option<Workspace> = policy
+            .workspace
+            .as_ref()
+            .map(|path: &PathBuf| Workspace::new(path, profile.sid()))
+            .transpose()?;
         let job: Job = Job::new(policy)?;
         let env: Vec<u16> = environment(policy, profile.folder());
-        let folder: HSTRING = HSTRING::from(profile.folder());
+        let start: &Path = workspace
+            .as_ref()
+            .map_or(profile.folder(), |workspace: &Workspace| workspace.path());
+        let folder: HSTRING = HSTRING::from(start);
 
         let input: File = File::open("NUL")?;
         let (reader, writer): (PipeReader, PipeWriter) = pipe()?;
@@ -92,7 +107,7 @@ impl Sandbox for AppContainerSandbox {
             )?
         };
         Ok(Box::new(AppContainerProcess::new(
-            info, reader, job, profile,
+            info, reader, job, workspace, profile, interrupt,
         )))
     }
 }

@@ -2,9 +2,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    process::id,
     ptr::null_mut,
-    sync::atomic::{AtomicU32, Ordering},
 };
 
 use windows::{
@@ -21,21 +19,20 @@ use windows::{
         },
         System::Com::CoTaskMemFree,
     },
-    core::{HSTRING, PWSTR, Result},
+    core::{GUID, HSTRING, PWSTR, Result},
 };
 
-/// Number of profiles created by this process, used to give each one a unique name.
-static COUNTER: AtomicU32 = AtomicU32::new(0);
 /// Attribute that turns a capability on.
 const ENABLED: u32 = 4;
 
 /// AppContainer that exists only while its command runs.
 pub struct Profile {
-    /// Unique name in the system.
+    /// Random name. The identifier derives from it, so it must never repeat: a new container
+    /// would inherit any permission left behind by an old one.
     name: HSTRING,
     /// Security identifier that Windows assigned to the container.
     sid: PSID,
-    /// Only folder where the command can write.
+    /// Private folder of the command.
     folder: PathBuf,
     /// Memory of the internet capability identifier, or `None` without network.
     /// Boxed so that its address never changes.
@@ -45,12 +42,11 @@ pub struct Profile {
 }
 
 impl Profile {
-    /// Creates a new container, first deleting any leftover with the same name.
+    /// Creates a new container.
     ///
     /// Windows rejects an empty list of capabilities, so none is passed in that case.
     pub fn new(network: bool) -> Result<Self> {
-        let number: u32 = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let name: HSTRING = HSTRING::from(format!("pangolin.{}.{number}", id()));
+        let name: HSTRING = HSTRING::from(format!("pangolin.{:032x}", GUID::new()?.to_u128()));
         let mut internet: Option<Box<[u32]>> = network.then(Self::internet).transpose()?;
         let capabilities: Vec<SID_AND_ATTRIBUTES> = internet
             .iter_mut()
@@ -60,7 +56,6 @@ impl Profile {
             })
             .collect();
 
-        let _: Result<()> = unsafe { DeleteAppContainerProfile(&name) };
         let granted: Option<&[SID_AND_ATTRIBUTES]> =
             (!capabilities.is_empty()).then_some(capabilities.as_slice());
         let sid: PSID = unsafe { CreateAppContainerProfile(&name, &name, &name, granted)? };
@@ -73,6 +68,11 @@ impl Profile {
         };
         profile.folder = profile.find_folder()?;
         Ok(profile)
+    }
+
+    /// Returns the security identifier, valid while the profile is alive.
+    pub fn sid(&self) -> PSID {
+        self.sid
     }
 
     /// Returns the private folder.

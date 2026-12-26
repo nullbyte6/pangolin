@@ -1,9 +1,13 @@
 //! Permissions and limits applied to a sandboxed command.
 
+use std::path::PathBuf;
+
 /// What a command may use. The default grants as little as possible.
 pub struct Policy {
     /// Whether outgoing internet connections are allowed.
     pub network: bool,
+    /// Folder of the user that the command can read and modify, or `None` to share nothing.
+    pub workspace: Option<PathBuf>,
     /// Maximum memory in bytes for the command and all its children.
     pub memory: usize,
     /// Maximum number of processes alive at once.
@@ -13,10 +17,11 @@ pub struct Policy {
 }
 
 impl Default for Policy {
-    /// Denies the network, caps memory at 2 GiB and hides variables that may hold secrets.
+    /// Denies the network and the user's files, caps memory at 2 GiB and hides variables that may hold secrets.
     fn default() -> Self {
         Self {
             network: false,
+            workspace: None,
             memory: 2 * 1024 * 1024 * 1024,
             processes: 64,
             env: vec![
