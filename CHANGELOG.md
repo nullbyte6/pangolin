@@ -5,3 +5,5 @@
 - Add ratatui dependency
 - Add modular tui base with screens and components
 - Update code style with explicit types and direct imports
+- Add windows sandbox with appcontainer and job object
+- Add run command to execute programs in the sandbox
