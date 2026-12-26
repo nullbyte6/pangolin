@@ -20,3 +20,4 @@
 - Add sandbox launcher and embedded sessions to the tui
 - Add change password screen to the tui
 - Update session header to show only the workspace folder
+- Fix unnecessary redraws of the tui when no program is running
