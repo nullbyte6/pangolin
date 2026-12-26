@@ -91,11 +91,16 @@ impl Grant {
         &self.path
     }
 
-    /// Removes the access of the container. Does nothing if it was already removed.
+    /// Removes the access of the container. Does nothing if it was already removed or if the
+    /// command deleted the folder.
     pub fn revoke(&mut self) -> Result<()> {
         if self.granted {
-            let result: Result<()> = self.change(REVOKE_ACCESS);
-            result.map_err(|error: Error| Self::explain(&self.path, error))?;
+            match self.change(REVOKE_ACCESS) {
+                Err(error) if error.kind() != ErrorKind::NotFound => {
+                    return Err(Self::explain(&self.path, error));
+                }
+                _ => {}
+            }
             self.granted = false;
         }
         Ok(())
