@@ -31,7 +31,7 @@ use windows::{
     core::{HSTRING, PCWSTR, PWSTR},
 };
 
-use super::{Command, Policy, Process, Sandbox, Size};
+use super::{Account, Command, Password, Policy, Process, Sandbox, Size};
 use attributes::Attributes;
 use encoding::{command_line, environment};
 use grant::{Access, Grant};
@@ -73,6 +73,11 @@ impl Sandbox for AppContainerSandbox {
     /// Looks for the encrypted file of the profile.
     fn has_profile(&self, name: &str) -> Result<bool> {
         Home::exists(name)
+    }
+
+    /// Encrypts the file of the profile again.
+    fn change_password(&self, account: &Account, password: &Password) -> Result<()> {
+        Home::change_password(account, password)
     }
 
     /// Creates the process already inside the container and the job, so it never runs unprotected.

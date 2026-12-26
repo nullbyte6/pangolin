@@ -14,10 +14,20 @@ use super::cipher::Secret;
 
 /// Stores a folder in an encrypted file, replacing it only when the new one is complete.
 pub fn save(folder: &Path, file: &Path, secret: &Secret) -> Result<()> {
-    let data: Vec<u8> = secret.encrypt(&pack(folder)?)?;
+    replace(file, &secret.encrypt(&pack(folder)?)?)
+}
+
+/// Encrypts a file again with another password. The content never reaches the disk readable.
+pub fn reseal(file: &Path, old: &Secret, new: &Secret) -> Result<()> {
+    let data: Vec<u8> = old.decrypt(&read(file)?)?;
+    replace(file, &new.encrypt(&data)?)
+}
+
+/// Writes a file so that it always has either the old content or the new one.
+fn replace(file: &Path, data: &[u8]) -> Result<()> {
     let partial: PathBuf = file.with_added_extension("tmp");
     let mut output: File = File::create(&partial)?;
-    output.write_all(&data)?;
+    output.write_all(data)?;
     output.sync_all()?;
     drop(output);
     rename(partial, file)

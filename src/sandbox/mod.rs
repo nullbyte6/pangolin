@@ -26,6 +26,9 @@ pub trait Sandbox {
     /// Returns whether a persistent profile exists, or fails if its name is not valid.
     fn has_profile(&self, name: &str) -> Result<bool>;
 
+    /// Changes the password of a persistent profile and keeps its content.
+    fn change_password(&self, account: &Account, password: &Password) -> Result<()>;
+
     /// Starts a command under the given policy, or fails without running it.
     ///
     /// With a terminal size the command gets a private terminal and can be interactive.

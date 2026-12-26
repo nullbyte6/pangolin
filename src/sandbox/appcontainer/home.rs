@@ -15,13 +15,13 @@ use std::{
 
 use super::{
     cipher::Secret,
-    vault::{is_link, load, save},
+    vault::{is_link, load, reseal, save},
 };
-use crate::sandbox::Account;
+use crate::sandbox::{Account, Password};
 
 /// Folder with all the profiles, inside the home of the user.
 const FOLDER: &str = ".pangolin";
-/// Shortest password for a new profile.
+/// Shortest password allowed.
 const MINIMUM: usize = 8;
 /// Longest profile name.
 const LIMIT: usize = 64;
@@ -62,13 +62,8 @@ impl Home {
         let vault: PathBuf = root.join(format!("{name}.vault"));
         let secret: Secret = if exists(&vault)? {
             Secret::open(&account.password, &read(&vault)?)?
-        } else if account.password.chars().count() < MINIMUM {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                format!("the password must have at least {MINIMUM} characters"),
-            ));
         } else {
-            Secret::create(&account.password)?
+            Self::choose(&account.password)?
         };
 
         let mut home: Self = Self {
@@ -82,6 +77,19 @@ impl Home {
         home.restore()?;
         home.open = true;
         Ok(home)
+    }
+
+    /// Changes the password of a profile that nobody is using.
+    ///
+    /// A folder left readable by an interrupted run stays as it is, and the next run
+    /// encrypts it with the new password.
+    pub fn change_password(account: &Account, password: &Password) -> Result<()> {
+        let name: &str = &account.name;
+        let root: PathBuf = Self::root(name)?;
+        let _lock: File = Self::lock(&root.join(format!("{name}.lock")))?;
+        let vault: PathBuf = root.join(format!("{name}.vault"));
+        let old: Secret = Secret::open(&account.password, &read(&vault)?)?;
+        reseal(&vault, &old, &Self::choose(password)?)
     }
 
     /// Returns whether a profile already has a password.
@@ -109,6 +117,17 @@ impl Home {
         self.discard()?;
         self.open = false;
         Ok(())
+    }
+
+    /// Derives the key of a new password, if it is long enough.
+    fn choose(password: &Password) -> Result<Secret> {
+        if password.chars().count() < MINIMUM {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!("the password must have at least {MINIMUM} characters"),
+            ));
+        }
+        Secret::create(password)
     }
 
     /// Checks a name and returns the folder with all the profiles.

@@ -10,7 +10,9 @@ use std::{
 use crate::sandbox::{Command, Policy};
 
 /// Shown when the arguments are not valid.
-const USAGE: &str = "usage: pangolin [run [--net] [--workspace <folder>] [--read <folder>]... [--profile <name>] [--] <program> [args...]]";
+const USAGE: &str = "usage: pangolin
+       pangolin run [--net] [--workspace <folder>] [--read <folder>]... [--profile <name>] [--] <program> [args...]
+       pangolin passwd <name>";
 
 /// What the user asked for.
 pub enum Cli {
@@ -25,6 +27,11 @@ pub enum Cli {
         /// Name of the persistent profile, whose password has to be asked.
         profile: Option<String>,
     },
+    /// Change the password of a persistent profile.
+    Password {
+        /// Name of the profile.
+        name: String,
+    },
 }
 
 impl Cli {
@@ -34,10 +41,26 @@ impl Cli {
         if args.peek().is_none() {
             return Ok(Self::Tui);
         }
-        if args.next().is_none_or(|arg: OsString| arg != "run") {
+        match args.next().unwrap_or_default().to_str() {
+            Some("run") => Self::run(args),
+            Some("passwd") => Self::password(args),
+            _ => Err(Self::usage()),
+        }
+    }
+
+    /// Parses the only argument of the command that changes a password.
+    fn password<I: Iterator<Item = OsString>>(mut args: Peekable<I>) -> Result<Self> {
+        let name: OsString = args.next().ok_or_else(Self::usage)?;
+        if args.next().is_some() {
             return Err(Self::usage());
         }
+        Ok(Self::Password {
+            name: name.to_string_lossy().into_owned(),
+        })
+    }
 
+    /// Parses the options of a command and the command itself.
+    fn run<I: Iterator<Item = OsString>>(mut args: Peekable<I>) -> Result<Self> {
         let mut policy: Policy = Policy::default();
         let mut profile: Option<String> = None;
         while let Some(option) =

@@ -36,16 +36,34 @@ impl Runner {
         let password: Password = if self.sandbox.has_profile(&name)? {
             ask(&format!("Password for '{name}'"))?
         } else {
-            let password: Password = ask(&format!("New password for '{name}'"))?;
-            if ask("Repeat it")? != password {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
-                    "the passwords do not match",
-                ));
-            }
-            password
+            Self::choose(&name)?
         };
         Ok(Account { name, password })
+    }
+
+    /// Asks for the current password of a profile and a new one, and changes it.
+    pub fn change_password(&self, name: String) -> Result<()> {
+        if !self.sandbox.has_profile(&name)? {
+            return Err(Error::new(
+                ErrorKind::NotFound,
+                format!("the profile '{name}' does not exist"),
+            ));
+        }
+        let account: Account = self.log_in(name)?;
+        let password: Password = Self::choose(&account.name)?;
+        self.sandbox.change_password(&account, &password)
+    }
+
+    /// Asks for a new password twice, because a mistake would make the profile unusable.
+    fn choose(name: &str) -> Result<Password> {
+        let password: Password = ask(&format!("New password for '{name}'"))?;
+        if ask("Repeat it")? != password {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "the passwords do not match",
+            ));
+        }
+        Ok(password)
     }
 
     /// Runs a command until it ends and returns its exit code.

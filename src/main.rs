@@ -28,10 +28,15 @@ fn main() {
     }
 }
 
-/// Opens the interface or runs a command, and returns the exit code.
+/// Does what the user asked for and returns the exit code.
 fn start() -> Result<i32> {
     match Cli::parse(args_os().skip(1))? {
         Cli::Tui => open_tui().map(|()| 0),
+        Cli::Password { name } => {
+            Runner::new(native()?).change_password(name)?;
+            println!("Password changed");
+            Ok(0)
+        }
         Cli::Run {
             command,
             mut policy,
