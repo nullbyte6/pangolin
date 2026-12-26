@@ -3,6 +3,7 @@
 mod attributes;
 mod encoding;
 mod grant;
+mod home;
 mod interrupt;
 mod job;
 mod lock;
@@ -32,6 +33,7 @@ use super::{Command, Policy, Process, Sandbox, Size};
 use attributes::Attributes;
 use encoding::{command_line, environment};
 use grant::{Access, Grant};
+use home::open_home;
 use interrupt::Interrupt;
 use job::Job;
 use process::AppContainerProcess;
@@ -44,16 +46,19 @@ pub struct AppContainerSandbox;
 impl AppContainerSandbox {
     /// Shares the read-only folders of the policy.
     ///
-    /// One inside the workspace is rejected: it would still be writable, against what the
-    /// user expects.
-    fn share(policy: &Policy, workspace: Option<&Path>, sid: PSID) -> Result<Vec<Grant>> {
+    /// One inside a writable folder is rejected: it would still be writable, against what
+    /// the user expects.
+    fn share(policy: &Policy, writable: &[Grant], sid: PSID) -> Result<Vec<Grant>> {
         let mut grants: Vec<Grant> = Vec::new();
         for path in &policy.read {
             let grant: Grant = Grant::new(path, Access::Read, sid)?;
-            if workspace.is_some_and(|workspace: &Path| grant.path().starts_with(workspace)) {
+            if writable
+                .iter()
+                .any(|parent: &Grant| grant.path().starts_with(parent.path()))
+            {
                 return Err(Error::new(
                     ErrorKind::InvalidInput,
-                    "a read-only folder cannot be inside the workspace",
+                    "a read-only folder cannot be inside the workspace or the profile",
                 ));
             }
             grants.push(grant);
@@ -65,9 +70,9 @@ impl AppContainerSandbox {
 impl Sandbox for AppContainerSandbox {
     /// Creates the process already inside the container and the job, so it never runs unprotected.
     ///
-    /// It starts in the workspace, or in its private folder without one. Interruptions are
-    /// handled before touching any permission. Every buffer passed to the system outlives
-    /// the call.
+    /// It starts in the workspace, or in its home without one. The home is the folder of the
+    /// profile, or a private one that is deleted at the end. Interruptions are handled
+    /// before touching any permission. Every buffer passed to the system outlives the call.
     fn spawn(
         &self,
         command: &Command,
@@ -82,15 +87,21 @@ impl Sandbox for AppContainerSandbox {
             .as_ref()
             .map(|path: &PathBuf| Grant::new(path, Access::Modify, profile.sid()))
             .transpose()?;
-        let mut grants: Vec<Grant> =
-            Self::share(policy, workspace.as_ref().map(Grant::path), profile.sid())?;
-        let job: Job = Job::new(policy)?;
-        let env: Vec<u16> = environment(policy, profile.folder());
-        let start: &Path = workspace
+        let persistent: Option<Grant> = policy
+            .profile
             .as_ref()
-            .map_or(profile.folder(), |workspace: &Grant| workspace.path());
+            .map(|name: &String| Grant::new(&open_home(name)?, Access::Modify, profile.sid()))
+            .transpose()?;
+        let home: PathBuf = persistent
+            .as_ref()
+            .map_or(profile.folder(), Grant::path)
+            .to_path_buf();
+        let start: &Path = workspace.as_ref().map_or(home.as_path(), Grant::path);
         let folder: HSTRING = HSTRING::from(start);
-        grants.extend(workspace);
+        let mut grants: Vec<Grant> = workspace.into_iter().chain(persistent).collect();
+        grants.extend(Self::share(policy, &grants, profile.sid())?);
+        let job: Job = Job::new(policy)?;
+        let env: Vec<u16> = environment(policy, &home);
 
         let stdio: Box<dyn Stdio> = match terminal {
             Some(size) => Box::new(PseudoConsole::new(size)?),

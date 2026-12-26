@@ -18,8 +18,8 @@ const QUOTE: u16 = b'"' as u16;
 const BACKSLASH: u16 = b'\\' as u16;
 /// Space as a UTF-16 unit.
 const SPACE: u16 = b' ' as u16;
-/// Variables that point to the private folder instead of the user's real folders.
-/// Windows does the same on its own with `LOCALAPPDATA`, `TEMP` and `TMP`.
+/// Variables that point to the home of the command instead of the user's real folders.
+/// Windows points to the temporary private folder on its own with `LOCALAPPDATA`, `TEMP` and `TMP`.
 const HOME: [&str; 3] = ["APPDATA", "HOME", "USERPROFILE"];
 
 /// Joins the program and its arguments into a null-terminated command line.
@@ -63,8 +63,8 @@ fn quote(part: &OsStr, line: &mut Vec<u16>) {
     line.push(QUOTE);
 }
 
-/// Builds a sorted environment block with the allowed variables and a private home.
-pub fn environment(policy: &Policy, folder: &Path) -> Vec<u16> {
+/// Builds a sorted environment block with the allowed variables and the home of the command.
+pub fn environment(policy: &Policy, home: &Path) -> Vec<u16> {
     let mut variables: BTreeMap<&str, OsString> = BTreeMap::new();
     for name in &policy.env {
         let Some(value): Option<OsString> = var_os(name) else {
@@ -73,7 +73,7 @@ pub fn environment(policy: &Policy, folder: &Path) -> Vec<u16> {
         variables.insert(name, value);
     }
     for name in HOME {
-        variables.insert(name, folder.into());
+        variables.insert(name, home.into());
     }
 
     let mut block: Vec<u16> = Vec::new();

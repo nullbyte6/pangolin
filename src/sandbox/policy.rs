@@ -10,6 +10,8 @@ pub struct Policy {
     pub workspace: Option<PathBuf>,
     /// Folders of the user that the command can read and run programs from, but not modify.
     pub read: Vec<PathBuf>,
+    /// Name of the persistent home, or `None` to use one that is deleted at the end.
+    pub profile: Option<String>,
     /// Maximum memory in bytes for the command and all its children.
     pub memory: usize,
     /// Maximum number of processes alive at once.
@@ -25,6 +27,7 @@ impl Default for Policy {
             network: false,
             workspace: None,
             read: Vec::new(),
+            profile: None,
             memory: 2 * 1024 * 1024 * 1024,
             processes: 64,
             env: vec![

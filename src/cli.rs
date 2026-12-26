@@ -10,7 +10,7 @@ use std::{
 use crate::sandbox::{Command, Policy};
 
 /// Shown when the arguments are not valid.
-const USAGE: &str = "usage: pangolin [run [--net] [--workspace <folder>] [--read <folder>]... [--] <program> [args...]]";
+const USAGE: &str = "usage: pangolin [run [--net] [--workspace <folder>] [--read <folder>]... [--profile <name>] [--] <program> [args...]]";
 
 /// What the user asked for.
 pub enum Cli {
@@ -49,6 +49,10 @@ impl Cli {
                 Some("--read") => {
                     let path: OsString = args.next().ok_or_else(Self::usage)?;
                     policy.read.push(PathBuf::from(path));
+                }
+                Some("--profile") => {
+                    let name: OsString = args.next().ok_or_else(Self::usage)?;
+                    policy.profile = Some(name.to_string_lossy().into_owned());
                 }
                 Some("--") => break,
                 _ => return Err(Self::usage()),
