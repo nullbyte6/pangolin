@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.0] - 2026-12-31
+
+- Add the sandbox as a library that other programs can use
+
 ## [0.1.0] - 2026-12-26
 
 - Add ratatui dependency

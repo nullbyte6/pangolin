@@ -5,11 +5,10 @@
 mod cli;
 mod project;
 mod runner;
-mod sandbox;
-mod storage;
 mod terminal;
 mod tui;
 use cli::Cli;
+use pangolin::{sandbox, storage};
 use project::Project;
 use ratatui::{DefaultTerminal, restore, try_init};
 use runner::Runner;
