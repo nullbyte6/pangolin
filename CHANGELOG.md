@@ -3,6 +3,7 @@
 ## [0.1.0] - 2026-12-31
 
 - Add the sandbox as a library that other programs can use
+- Update the dependencies of the interface to the cli feature, so the library does not build them
 
 ## [0.1.0] - 2026-12-26
 
